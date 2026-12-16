@@ -24,6 +24,26 @@ def git(*args):
     return subprocess.check_output(['git', '--no-optional-locks', '-C', str(ROOT), *args], stderr=subprocess.PIPE).decode().strip()
 
 
+def committed_files(config):
+    # Read immutable blobs, not checkout-dependent core.autocrlf conversions.
+    assert not git('status', '--porcelain'), 'Commit the complete candidate before packaging'
+    head = git('rev-parse', 'HEAD')
+    files = {}
+    with subprocess.Popen(['git', '--no-optional-locks', '-C', str(ROOT), 'cat-file', '--batch'],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
+        for target, source in config['files'].items():
+            process.stdin.write((head + ':' + source + '\n').encode('utf-8'))
+            process.stdin.flush()
+            header = process.stdout.readline().decode().split()
+            assert len(header) == 3 and header[1] == 'blob', (source, header)
+            raw = process.stdout.read(int(header[2]))
+            assert len(raw) == int(header[2]) and process.stdout.read(1) == b'\n', source
+            files[target] = raw
+        process.stdin.close()
+        assert process.wait() == 0
+    return files
+
+
 def tests(root):
     # Run the existing behavioral regressions against the actual source or extracted installer.
     script = '''import io,json,sys,unittest
@@ -94,7 +114,7 @@ def validate(files, config):
 
 def build():
     config = json.loads((ROOT/'mortoize-release.json').read_text('utf-8'))
-    files = {target:(ROOT/source).read_bytes() for target, source in config['files'].items()}
+    files = committed_files(config)
     syntax = validate(files, config)
     source_tests = tests(ROOT)
     assert source_tests['tests'] == config['expected_tests']
