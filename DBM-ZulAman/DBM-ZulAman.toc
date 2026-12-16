@@ -1,4 +1,4 @@
-## X-Mortoize-Release: 2026.12.13-RC1
+## X-Mortoize-Release: 2026.12.16-Mortoize-RC1
 ## Interface: 30300
 ## Title:|cffffe00a<|r|cffff7d0aDBM|r|cffffe00a>|r |cff69ccf0Zul'Aman|r
 ## Title-zhCN:|cffffe00a<|r|cffff7d0aDBM|r|cffffe00a>|r |cff69ccf0祖阿曼|r

@@ -2,8 +2,8 @@
   "schema": 1,
   "addon": "DBM-Warmane",
   "repository": "mortoize/DBM-Warmane",
-  "version": "2026.12.13-RC1",
-  "asset": "DBM-Warmane-Mortoize-2026.12.13-RC1.zip",
+  "version": "2026.12.16-Mortoize-RC1",
+  "asset": "DBM-Warmane-2026.12.16-Mortoize-RC1.zip",
   "roots": [
     "DBM-AQ20",
     "DBM-AQ40",
@@ -1593,6 +1593,6 @@
     "DBM-ZG": null,
     "DBM-ZulAman": null
   },
-  "expected_tests": 16,
+  "expected_tests": 36,
   "repository_layout": "addon_roots"
 }

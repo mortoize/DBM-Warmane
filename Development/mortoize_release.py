@@ -38,21 +38,37 @@ sys.exit(0 if result.wasSuccessful() and not result.skipped and result.testsRun 
 
 
 def validate(files, config):
-    from lupa.lua51 import LuaRuntime
-    vm = LuaRuntime(encoding=None, unpack_returned_tuples=True)
-    parse = vm.eval('function(s,n)local f,e=loadstring(s,n);return f~=nil,e end')
+    from lupa.lua51 import LuaRuntime as Lua51Runtime
+    from lupa.luajit21 import LuaRuntime as LuaJITRuntime
+    parsers = {
+        backend: runtime(encoding=None, unpack_returned_tuples=True).eval(
+            'function(s,n)local f,e=loadstring(s,n);return f~=nil,e end')
+        for backend, runtime in [('lua51', Lua51Runtime), ('luajit21', LuaJITRuntime)]
+    }
+
+    def compile_script(raw, name):
+        for backend, parse in parsers.items():
+            ok, error = parse(raw.removeprefix(b'\xef\xbb\xbf'), name.encode())
+            assert ok, (backend, name, error)
+
     spelling = {n.casefold(): n for n in files}
     assert len(spelling) == len(files), 'Case-colliding paths'
-    parsed = 0
+    parsed = inline = 0
     for name, raw in files.items():
         parts = name.split('/')
         assert not name.startswith('/') and '\\' not in name and ':' not in name and '..' not in parts
         assert parts[0] in config['roots']
         assert not any(p.lower() in ['.git', 'tests', 'development', 'wtf', 'savedvariables', '__pycache__'] for p in parts)
         if name.endswith('.lua'):
-            ok, error = parse(raw.removeprefix(b'\xef\xbb\xbf'), name.encode())
-            assert ok, (name, error)
+            compile_script(raw, name)
             parsed += 1
+        elif name.endswith('.xml'):
+            for node in ET.fromstring(raw).iter():
+                tag = node.tag.rsplit('}', 1)[-1]
+                if node.text and node.text.strip() and (tag.startswith('On') or (tag == 'Script' and not node.get('file'))):
+                    compile_script(node.text.encode('utf-8'), name + ':' + tag)
+                    inline += 1
+    assert parsed, 'Empty Lua installer payload'
     pending = [root + '/' + root + '.toc' for root in config['roots']]
     seen = set()
     while pending:
@@ -72,7 +88,8 @@ def validate(files, config):
             assert dest.casefold() in spelling, (name, dest)
             actual = spelling[dest.casefold()]
             if actual.endswith(('.xml', '.toc')): pending.append(actual)
-    return dict(lua51_files_parsed=parsed, toc_xml_load_files_checked=len(seen))
+    return dict(lua51_files_parsed=parsed, luajit21_files_parsed=parsed,
+                inline_xml_scripts_parsed_per_engine=inline, toc_xml_load_files_checked=len(seen))
 
 
 def build():

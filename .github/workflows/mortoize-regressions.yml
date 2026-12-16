@@ -2,10 +2,11 @@ name: Mortoize WotLK regressions
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'fix/**']
     paths:
       - 'DBM-Core/modules/Scheduler.lua'
       - 'DBM-Core/Libs/SpecializedAbsorbs-1.0/**'
+      - 'DBM-SpellTimers/**'
       - 'tests/**'
       - '.github/workflows/mortoize-regressions.yml'
 
@@ -21,7 +22,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install Lua 5.1 replay dependency
+      - name: Install Lua 5.1 and LuaJIT replay dependency
         run: python -m pip install lupa==2.8
-      - name: Run scheduler and absorb regressions
+      - name: Run scheduler, absorb and dual-engine Spell Timers regressions
         run: python -B -m unittest discover -s tests -p 'test_*.py' -v

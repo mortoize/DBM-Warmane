@@ -97,6 +97,16 @@ local function rebuildSpellIDIndex()
 	end
 end
 
+local function formatBarText(text, spellName, sourceName, targetName)
+	-- Cast/create events can have no target. Table replacements also keep '%' in names literal.
+	local names = {
+		["%spell"] = spellName,
+		["%player"] = sourceName or UNKNOWNOBJECT,
+		["%target"] = targetName or UNKNOWNOBJECT,
+	}
+	return (text:gsub("%%spell", names):gsub("%%player", names):gsub("%%target", names))
+end
+
 -- functions
 local addDefaultOptions, clearAllSpellBars
 do
@@ -357,7 +367,7 @@ do
 				end
 
 				local spellinfo, _, icon = GetSpellInfo(spellid)
-				local bartext = v.bartext:gsub("%%spell", spellinfo):gsub("%%player", fromplayer):gsub("%%target", toplayer)	-- Changed by Florin Patan
+				local bartext = formatBarText(v.bartext, spellinfo or select(10, ...) or tostring(spellid), fromplayer, toplayer)
 				if (spellid == 34477 or spellid == 57934) and (fromplayer == toplayer) then
 					return
 				end
@@ -384,7 +394,7 @@ do
 			for _, v in pairs(myportals) do
 				if v.spell == spellid then
 					local spellinfo, _, icon = GetSpellInfo(spellid)
-					local bartext = v.bartext:gsub("%%spell", spellinfo):gsub("%%player", fromplayer):gsub("%%target", toplayer)	-- Changed by Florin Patan
+					local bartext = formatBarText(v.bartext, spellinfo or select(10, ...) or tostring(spellid), fromplayer, toplayer)
 					SpellBarIndex[bartext] = SpellBars:CreateBar(v.cooldown, bartext, icon, nil, true)
 
 					if settings.showlocal then
