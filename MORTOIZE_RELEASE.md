@@ -1,4 +1,14 @@
-# DBM-Warmane 2026.12.17-Mortoize-RC4
+# DBM-Warmane 2026.12.17-Mortoize-RC5
+
+RC5 closes the legacy target-scanner correctness prerequisite. Boss/target GUIDs
+are checked around name and filter reads; finite requests, event monitors and
+repeated callbacks have private lifecycle identities so cancelled, replaced or
+previous-combat tasks cannot deliver a stale target. Monitors clean up before
+encounter callbacks, including error/reentrant restart paths. Mod Stop invalidates
+only its owned scanner state before effect/timer cleanup; other mods keep running.
+Existing aliases,
+retry/final/tank filters, callback tuples and Defile target authority remain;
+no native target resolver or ground-victim prediction is enabled.
 
 This increment adds native-first cold spell name/icon, cached loot display,
 addon metadata and read-only CVar projections with typed legacy fallback.

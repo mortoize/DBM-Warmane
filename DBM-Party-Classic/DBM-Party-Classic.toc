@@ -1,4 +1,4 @@
-## X-Mortoize-Release: 2026.12.17-Mortoize-RC4
+## X-Mortoize-Release: 2026.12.17-Mortoize-RC5
 ## Interface: 30300
 ## Title:|cffffe00a<|r|cffff7d0aDBM|r|cffffe00a>|r |cff69ccf0Dungeons (Classic)|r
 ## Title-deDE:|cffffe00a<|r|cffff7d0aDBM|r|cffffe00a>|r |cff69ccf0Gruppe-Classic|r

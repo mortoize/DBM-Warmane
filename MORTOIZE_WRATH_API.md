@@ -169,3 +169,34 @@ nameplate-frame recycle bindings, optional LoC data and new wrapped-font layout
 remain explicit qualification/semantic exceptions. Existing nameplate handoff,
 normal warnings, fonts, communication wire formats and task/inspect authority
 are retained. A method name or retained PDB symbol is not a fabricated feature.
+
+## RC5 legacy target-scanner correctness
+
+The legacy scanner validates both boss and target GUIDs around name/filter
+reads. A correct cached boss with an unavailable target name still tries the
+original GUID resolver/alternate alias before returning the original three
+values. Missing GUIDs cannot index the boss cache or create a target name.
+
+Finite scans carry a private request through the existing scheduler. Mod,
+CID/GUID and callback name define the request; cancellation or replacement
+invalidates old work even when its callback is already retained. Original
+retry/final/tank/player filters and callback fourth interval are preserved.
+Unit monitors bind the starting boss GUID, carry their own abort record and
+consume that record before invoking the encounter callback. Reentrant restart,
+foreign-owner abort, repeated abort and a throwing callback cannot erase or
+revive a replacement monitor. Combat-module cleanup invalidates all prior
+request epochs and balances the existing unit-event registration.
+The actual mod Stop boundary invalidates only that mod's finite/unit/repeated
+state before its existing flash/timer/scheduler cleanup. Other mods continue;
+an explicit restart after Stop receives fresh request identities. The old
+scanner's extra UnitIsPlayer target argument remains its existing filter policy;
+this guard change does not silently redefine that policy.
+
+Repeated scanners retain the existing public callback-name stop scope, with
+private generation checks before output and requeue. Callback errors clean up
+only that generation and propagate the original error. There is no new ticker,
+native resolver, ground-victim inference or changed Defile producer/consumer.
+Actual Modules, FIFO Scheduler, Core forwarding, full TargetScanning and the
+Lich King's existing cast-to-Defile path are replayed on both engines. Ordinary
+legacy output, late/rebound/cancel/restart/error paths and compiling negative
+mutations have separate controls. Current native resolver ABI remains closed.

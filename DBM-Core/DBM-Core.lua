@@ -6988,6 +6988,8 @@ function bossModPrototype:DisableMod()
 end
 
 function bossModPrototype:Stop()
+	local scanner = type(private.GetModule) == "function" and private:GetModule("TargetScanning")
+	if scanner and type(scanner.StopModule) == "function" then scanner:StopModule(self) end
 	if private.WrathWarnings and type(private.WrathWarnings.StopModuleFlash) == "function" then
 		private.WrathWarnings:StopModuleFlash(self)
 	end
