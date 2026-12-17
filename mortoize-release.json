@@ -2,8 +2,8 @@
   "schema": 1,
   "addon": "DBM-Warmane",
   "repository": "mortoize/DBM-Warmane",
-  "version": "2026.12.16-Mortoize-RC1",
-  "asset": "DBM-Warmane-2026.12.16-Mortoize-RC1.zip",
+  "version": "2026.12.17-Mortoize-RC1",
+  "asset": "DBM-Warmane-2026.12.17-Mortoize-RC1.zip",
   "roots": [
     "DBM-AQ20",
     "DBM-AQ40",
@@ -1553,7 +1553,15 @@
     "DBM-ZulAman/localization.fr.lua": "DBM-ZulAman/localization.fr.lua",
     "DBM-ZulAman/localization.kr.lua": "DBM-ZulAman/localization.kr.lua",
     "DBM-ZulAman/localization.ru.lua": "DBM-ZulAman/localization.ru.lua",
-    "DBM-ZulAman/localization.tw.lua": "DBM-ZulAman/localization.tw.lua"
+    "DBM-ZulAman/localization.tw.lua": "DBM-ZulAman/localization.tw.lua",
+    "DBM-Core/Libs/LibMortoizeWrathAPI-1.0/LibMortoizeWrathAPI-1.0.lua": "DBM-Core/Libs/LibMortoizeWrathAPI-1.0/LibMortoizeWrathAPI-1.0.lua",
+    "DBM-Core/Libs/LibMortoizeWrathAPI-1.0/LibMortoizeWrathAPI-1.0.xml": "DBM-Core/Libs/LibMortoizeWrathAPI-1.0/LibMortoizeWrathAPI-1.0.xml",
+    "DBM-Core/Libs/LibMortoizeWrathAPI-1.0/LICENSE": "DBM-Core/Libs/LibMortoizeWrathAPI-1.0/LICENSE",
+    "DBM-Core/Libs/LibMortoizeWrathAPI-1.0/THIRD_PARTY.json": "DBM-Core/Libs/LibMortoizeWrathAPI-1.0/THIRD_PARTY.json",
+    "DBM-Core/Libs/LibMortoizeWrathAPI-1.0/LibStub/LibStub.lua": "DBM-Core/Libs/LibMortoizeWrathAPI-1.0/LibStub/LibStub.lua",
+    "DBM-Core/WrathAPI.lua": "DBM-Core/WrathAPI.lua",
+    "DBM-Core/modules/WrathWarnings.lua": "DBM-Core/modules/WrathWarnings.lua",
+    "DBM-Core/MORTOIZE_WRATH_API.md": "MORTOIZE_WRATH_API.md"
   },
   "native_versions": {
     "DBM-AQ20": null,
@@ -1593,6 +1601,24 @@
     "DBM-ZG": null,
     "DBM-ZulAman": null
   },
-  "expected_tests": 36,
-  "repository_layout": "addon_roots"
+  "expected_tests": 262,
+  "repository_layout": "addon_roots",
+  "embedded_libraries": [
+    {
+      "name": "LibMortoizeWrathAPI-1.0",
+      "path": "DBM-Core/Libs/LibMortoizeWrathAPI-1.0",
+      "contract": 1,
+      "minor": 1,
+      "source_repository": "mortoize/LibMortoizeWrathAPI-1.0",
+      "source_commit": "8a270fff4c4d6d269be722edecc1dfe3570c288d",
+      "reviewed_head": "9ca75539a9312aa93e0b2462e94a8124c6114f22",
+      "files": {
+        "LibMortoizeWrathAPI-1.0.lua": "c133839ed8032568e9510b5a7ce865e113de8a2c133097f0f5eb11c032be57f2",
+        "LibMortoizeWrathAPI-1.0.xml": "6cbe017d3703ace2ac2eb3ab2b5125784cc4f92b2273453cabd6c2754951fd7f",
+        "LICENSE": "2696b17f6f9979490acbec65b3536f7c19c627a6c4181713cf70e8adb3276100",
+        "THIRD_PARTY.json": "1fbcb38d676d7bbbb9d9758fe1754e8c20d6bc0b42a4ec7e55f465efeb7f10cf",
+        "LibStub/LibStub.lua": "f378dd3e36f8c6cf6e72bdb79a41171649f59b07d6489ff3e7dab94403a2e9b1"
+      }
+    }
+  ]
 }

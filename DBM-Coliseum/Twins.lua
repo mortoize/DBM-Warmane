@@ -158,7 +158,7 @@ do
 		return math.max(1, math.floor(absorbRemaining / maxAbsorb * 100))
 	end
 	frame:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
-	frame:SetScript("OnEvent", function(self, _, _, subEvent, _, _, _, destGUID, _, _, ...)
+	local function onCombatLogEvent(self, _, _, subEvent, _, _, _, destGUID, _, _, ...)
 		if shieldedMob == destGUID then
 			local absorbed
 			if subEvent == "SWING_MISSED" then
@@ -170,6 +170,16 @@ do
 				absorbRemaining = absorbRemaining - absorbed
 			end
 		end
+	end
+	frame:SetScript("OnEvent", function(self, event, ...)
+		if select("#", ...) < 8 then return end
+		local subEvent, destGUID = select(2, ...), select(6, ...)
+		if shieldedMob ~= destGUID then return end
+		if subEvent ~= "SWING_MISSED" and subEvent ~= "RANGE_MISSED" and subEvent ~= "SPELL_MISSED" and subEvent ~= "SPELL_PERIODIC_MISSED" then return end
+		if type(DBM.HasNativeCombatLog) == "function" and type(DBM.GetCombatLogEventInfo) == "function" and DBM:HasNativeCombatLog() then
+			return onCombatLogEvent(self, event, DBM:GetCombatLogEventInfo(...))
+		end
+		return onCombatLogEvent(self, event, ...)
 	end)
 
 	function showShieldHealthBar(self, mob, shieldName, absorb)

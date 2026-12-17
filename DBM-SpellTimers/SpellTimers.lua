@@ -312,7 +312,28 @@ do
 		["SPELL_AURA_APPLIED"] = true,
 		["SPELL_AURA_REFRESH"] = true,
 	}
+	local function startSpellBar(v, portal, ...)
+		local fromplayer, toplayer, spellid = select(4, ...), select(7, ...), select(9, ...)
+		local spellinfo, _, icon = GetSpellInfo(spellid)
+		local bartext = formatBarText(v.bartext, spellinfo or select(10, ...) or tostring(spellid), fromplayer, toplayer)
+		if not portal and (spellid == 34477 or spellid == 57934) and (fromplayer == toplayer) then return end
+		SpellBarIndex[bartext] = SpellBars:CreateBar(v.cooldown, bartext, icon, nil, true)
+		if settings.showlocal then
+			local msg = L.Local_CastMessage:format(bartext)
+			if portal or not lastmsg or lastmsg ~= msg then
+				DBM:AddMsg(msg)
+				if not portal then lastmsg = msg end
+			end
+		end
+	end
+	local function startPortalBars(...)
+		local spellid = select(9, ...)
+		for _, v in pairs(myportals) do
+			if v.spell == spellid then startSpellBar(v, true, ...) end
+		end
+	end
 	mainframe:SetScript("OnEvent", function(self, event, ...)
+		if event == "COMBAT_LOG_EVENT_UNFILTERED" and select("#", ...) < 8 then return end
 		if event == "ADDON_LOADED" and select(1, ...) == "DBM-SpellTimers" then
 			self:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
 			self:RegisterEvent("PLAYER_ENTERING_BATTLEGROUND")
@@ -362,24 +383,15 @@ do
 			local guikey = SpellIDIndex[spellid]
 			local v = (guikey and settings.spells[guikey])
 			if v and v.enabled == true then
+				if (spellid == 34477 or spellid == 57934) and fromplayer == toplayer then return end
 				if v.spell ~= spellid then
 					print("DBM-SpellTimers Index mismatch error! "..guikey.." "..spellid)
 				end
 
-				local spellinfo, _, icon = GetSpellInfo(spellid)
-				local bartext = formatBarText(v.bartext, spellinfo or select(10, ...) or tostring(spellid), fromplayer, toplayer)
-				if (spellid == 34477 or spellid == 57934) and (fromplayer == toplayer) then
-					return
+				if type(DBM.HasNativeCombatLog) == "function" and type(DBM.GetCombatLogEventInfo) == "function" and DBM:HasNativeCombatLog() then
+					return startSpellBar(v, false, DBM:GetCombatLogEventInfo(...))
 				end
-				SpellBarIndex[bartext] = SpellBars:CreateBar(v.cooldown, bartext, icon, nil, true)
-
-				if settings.showlocal then
-					local msg =  L.Local_CastMessage:format(bartext)
-					if not lastmsg or lastmsg ~= msg then
-						DBM:AddMsg(msg)
-						lastmsg = msg
-					end
-				end
+				return startSpellBar(v, false, ...)
 			end
 
 		elseif settings.enabled and event == "COMBAT_LOG_EVENT_UNFILTERED" and settings.show_portal and select(2, ...) == "SPELL_CREATE" then
@@ -393,13 +405,10 @@ do
 
 			for _, v in pairs(myportals) do
 				if v.spell == spellid then
-					local spellinfo, _, icon = GetSpellInfo(spellid)
-					local bartext = formatBarText(v.bartext, spellinfo or select(10, ...) or tostring(spellid), fromplayer, toplayer)
-					SpellBarIndex[bartext] = SpellBars:CreateBar(v.cooldown, bartext, icon, nil, true)
-
-					if settings.showlocal then
-						DBM:AddMsg( L.Local_CastMessage:format(bartext) )
+					if type(DBM.HasNativeCombatLog) == "function" and type(DBM.GetCombatLogEventInfo) == "function" and DBM:HasNativeCombatLog() then
+						return startPortalBars(DBM:GetCombatLogEventInfo(...))
 					end
+					return startPortalBars(...)
 				end
 			end
 		elseif settings.enabled and event == "PLAYER_ENTERING_BATTLEGROUND" then

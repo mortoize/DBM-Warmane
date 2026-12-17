@@ -1,0 +1,547 @@
+-- DBM Core event/callback regression reference, immutable base 5bf403a8823dca19011709d070f67a8e5deb2158.
+-- Original DBM authors and CC BY-NC-SA 3.0 licence retained; see DBM-Core/license.txt.
+do
+	local registeredEvents = {}
+	local registeredSpellIds = {}
+	local unfilteredCLEUEvents = {}
+	local registeredUnitEventIds = {}
+	local argsMT = {__index = {}}
+	local args = setmetatable({}, argsMT)
+
+	function argsMT.__index:IsSpellID(...)
+		return DBM:tIndexOf({...}, args.spellId) ~= nil
+	end
+
+	function argsMT.__index:IsPlayer()
+		return bband(args.destFlags, COMBATLOG_OBJECT_AFFILIATION_MINE) ~= 0 and bband(args.destFlags, COMBATLOG_OBJECT_TYPE_PLAYER) ~= 0
+	end
+
+	function argsMT.__index:IsPlayerSource()
+		return bband(args.sourceFlags, COMBATLOG_OBJECT_AFFILIATION_MINE) ~= 0 and bband(args.sourceFlags, COMBATLOG_OBJECT_TYPE_PLAYER) ~= 0
+	end
+
+	function argsMT.__index:IsNPC()
+		return bband(args.destFlags, COMBATLOG_OBJECT_TYPE_NPC) ~= 0
+	end
+
+	function argsMT.__index:IsPet()
+		return bband(args.destFlags, COMBATLOG_OBJECT_TYPE_PET) ~= 0
+	end
+
+	function argsMT.__index:IsPetSource()
+		return bband(args.sourceFlags, COMBATLOG_OBJECT_TYPE_PET) ~= 0
+	end
+
+	function argsMT.__index:IsSrcTypePlayer()
+		return bband(args.sourceFlags, COMBATLOG_OBJECT_TYPE_PLAYER) ~= 0
+	end
+
+	function argsMT.__index:IsDestTypePlayer()
+		return bband(args.destFlags, COMBATLOG_OBJECT_TYPE_PLAYER) ~= 0
+	end
+
+	function argsMT.__index:IsSrcTypeHostile()
+		return bband(args.sourceFlags, COMBATLOG_OBJECT_REACTION_HOSTILE) ~= 0
+	end
+
+	function argsMT.__index:IsDestTypeHostile()
+		return bband(args.destFlags, COMBATLOG_OBJECT_REACTION_HOSTILE) ~= 0
+	end
+
+	function argsMT.__index:GetSrcCreatureID()
+		return DBM:GetCIDFromGUID(self.sourceGUID)
+	end
+
+	function argsMT.__index:GetDestCreatureID()
+		return DBM:GetCIDFromGUID(self.destGUID)
+	end
+
+	local function handleEvent(self, event, ...)
+		local isUnitEvent = event:sub(0, 5) == "UNIT_" and event ~= "UNIT_DIED" and event ~= "UNIT_DESTROYED"
+		if self == mainFrame and isUnitEvent then
+			-- UNIT_* events that come from mainFrame are _UNFILTERED variants and need their suffix
+			event = event .. "_UNFILTERED"
+			isUnitEvent = false -- not actually a real unit id for this function...
+		end
+		if not registeredEvents[event] or not dbmIsEnabled then return end
+		for _, v in ipairs(registeredEvents[event]) do
+			local zones = v.zones
+			local handler = v[event]
+			local modEvents = v.registeredUnitEvents
+			--if isUnitEvent --[[and v.id == DBM.currentModId]] then -- Me and Kader initially coded a current mod check to save some CPU but noticed it would not work with RegisterEvents (to be listened out of modCombat) since currentModId is being set on StartCombat
+				-- Workaround for retail-like mod:RegisterEvents("UNIT_SPELLCAST_START boss1"). Check if we have valid units registered and filter out everything else.
+				-- v is mod here... so we check registered mods for registered events with registered uIds (v.registeredUnitEvents[event]).
+				-- then we check if we have our unit (args) in the table ... self.registeredUnitEvents[event] = args which is defined below
+				--if modEvents and modEvents[event] and not checkEntry(modEvents[event], ...) then return end
+			--end
+
+			if not (isUnitEvent and modEvents and modEvents[event] and not checkEntry(modEvents[event], ...)) then
+				if handler and (not zones or zones[LastInstanceMapID] or zones[LastInstanceZoneName]) and not (not v.isTrashModBossFightAllowed and v.isTrashMod and #inCombat > 0) then
+					handler(v, ...)
+				end
+			end
+		end
+	end
+
+	local registerUnitEvent, unregisterUnitEvent, registerSpellId, unregisterSpellId, registerCLEUEvent, unregisterCLEUEvent
+	do
+		function registerUnitEvent(mod, event, uIds)
+			-- Since RegisterUnitEvent does not exist in WotLK, Unit Events will be registered only once in a dedicated frame, to avoid mainFrame logic in handleEvents.
+			-- mod.RegisteredUnitEvents will also be saved differently, in a table of the Event with each uID in the value pair instead of event..uId strings.
+			-- Register valid units for retail-like mod:RegisterEvents("UNIT_SPELLCAST_START boss1")
+			mod.registeredUnitEvents = mod.registeredUnitEvents or {}
+			if next(uIds) then
+				registeredUnitEventIds[event] = (registeredUnitEventIds[event] or 0) + 1
+				mod.registeredUnitEvents[event] = uIds
+			end
+			unitMainFrame:RegisterEvent(event)
+		end
+
+		function unregisterUnitEvent(mod, event, ...)
+			for i = 1, select("#", ...) do
+				local uId = select(i, ...)
+				if not uId then break end
+				local refs = (registeredUnitEventIds[event] or 1) - 1
+				registeredUnitEventIds[event] = refs
+				if refs <= 0 then
+					registeredUnitEventIds[event] = nil
+					if unitMainFrame then
+						unitMainFrame:UnregisterEvent(event)
+					end
+				end
+				if mod.registeredUnitEvents and mod.registeredUnitEvents[event] then
+					for k, v in ipairs(mod.registeredUnitEvents[event]) do
+						if v == uId then
+							tremove(mod.registeredUnitEvents[event], k)
+							break
+						end
+					end
+					-- Remove empty event uId table
+					if #mod.registeredUnitEvents[event] <= 0 then
+						mod.registeredUnitEvents[event] = nil
+					end
+					-- Remove empty registered unit events table
+					local count = 0
+					for _ in pairs(mod.registeredUnitEvents) do
+						count = count + 1
+					end
+					if count <= 0 then
+						mod.registeredUnitEvents = nil
+					end
+				end
+			end
+			for i = #registeredEvents[event], 1, -1 do
+				if registeredEvents[event][i] == mod then
+					tremove(registeredEvents[event], i)
+				end
+			end
+			if #registeredEvents[event] == 0 then
+				registeredEvents[event] = nil
+			end
+		end
+
+		function registerSpellId(event, spellId)
+			if type(spellId) == "string" then--Something is screwed up, like SPELL_AURA_APPLIED DOSE
+				DBM:Debug("DBM RegisterEvents Warning: "..spellId.." is not a number!")
+				return
+			end
+			if spellId and not DBM:GetSpellInfo(spellId) then
+				DBM:Debug("DBM RegisterEvents Warning: "..spellId.." spell id does not exist!")
+				return
+			end
+			if not registeredSpellIds[event] then
+				registeredSpellIds[event] = {}
+			end
+			registeredSpellIds[event][spellId] = (registeredSpellIds[event][spellId] or 0) + 1
+		end
+
+		function unregisterSpellId(event, spellId)
+			if not registeredSpellIds[event] then return end
+			if spellId and not DBM:GetSpellInfo(spellId) then
+				DBM:Debug("DBM unregisterSpellId Warning: "..spellId.." spell id does not exist!")
+				return
+			end
+			local refs = (registeredSpellIds[event][spellId] or 1) - 1
+			registeredSpellIds[event][spellId] = refs
+			if refs <= 0 then
+				registeredSpellIds[event][spellId] = nil
+			end
+		end
+
+		--There are 2 tables. unfilteredCLEUEvents and registeredSpellIds table.
+		--unfilteredCLEUEvents saves UNFILTERED cleu event count. this is count table to prevent bad unregister.
+		--registeredSpellIds tables filtered table. this saves event and spell ids. works smiliar with unfilteredCLEUEvents table.
+		function registerCLEUEvent(mod, event)
+			local argTable = {strsplit(" ", event)}
+			-- filtered cleu event. save information in registeredSpellIds table.
+			if #argTable > 1 then
+				event = argTable[1]
+				for i = 2, #argTable do
+					registerSpellId(event, tonumber(argTable[i]))
+				end
+			-- no args. works as unfiltered. save information in unfilteredCLEUEvents table.
+			else
+				unfilteredCLEUEvents[event] = (unfilteredCLEUEvents[event] or 0) + 1
+			end
+			registeredEvents[event] = registeredEvents[event] or {}
+			tinsert(registeredEvents[event], mod)
+		end
+
+		function unregisterCLEUEvent(mod, event)
+			local argTable = {strsplit(" ", event)}
+			local eventCleared = false
+			-- filtered cleu event. save information in registeredSpellIds table.
+			if #argTable > 1 then
+				event = argTable[1]
+				for i = 2, #argTable do
+					unregisterSpellId(event, tonumber(argTable[i]))
+				end
+				local remainingSpellIdCount = 0
+				if registeredSpellIds[event] then
+					for _, _ in pairs(registeredSpellIds[event]) do
+						remainingSpellIdCount = remainingSpellIdCount + 1
+					end
+				end
+				if remainingSpellIdCount == 0 then
+					registeredSpellIds[event] = nil
+					-- if unfilteredCLEUEvents and registeredSpellIds do not exists, clear registeredEvents.
+					if not unfilteredCLEUEvents[event] then
+						eventCleared = true
+					end
+				end
+			-- no args. works as unfiltered. save information in unfilteredCLEUEvents table.
+			else
+				local refs = (unfilteredCLEUEvents[event] or 1) - 1
+				unfilteredCLEUEvents[event] = refs
+				if refs <= 0 then
+					unfilteredCLEUEvents[event] = nil
+					-- if unfilteredCLEUEvents and registeredSpellIds do not exists, clear registeredEvents.
+					if not registeredSpellIds[event] then
+						eventCleared = true
+					end
+				end
+			end
+			for i = #registeredEvents[event], 1, -1 do
+				if registeredEvents[event][i] == mod then
+					registeredEvents[event][i] = {}
+					break
+				end
+			end
+			if eventCleared then
+				registeredEvents[event] = nil
+			end
+		end
+	end
+
+	-- UNIT_* events are special: they can take 'parameters' like this: "UNIT_HEALTH boss1 boss2" which only trigger the event for the given unit ids
+	function DBM:RegisterEvents(...)
+		for _, event in ipairs({...}) do
+			-- spell events with special care.
+			if event:sub(0, 6) == "SPELL_" and event ~= "SPELL_NAME_UPDATE" or event:sub(0, 6) == "RANGE_" or event:sub(0, 6) == "SWING_" or event == "UNIT_DIED" or event == "UNIT_DESTROYED" or event == "PARTY_KILL" then
+				registerCLEUEvent(self, event)
+			else
+				local eventWithArgs = event
+				if event:sub(0, 5) == "UNIT_" then
+					local uIds = {strsplit(" ", event)}
+					event = tremove(uIds, 1)
+					if event:sub(-11) == "_UNFILTERED" then
+						-- we really want *all* unit ids
+						mainFrame:RegisterEvent(event:sub(0, -12))
+					else
+						registerUnitEvent(self, event, uIds)
+					end
+				-- spell events with filter
+				else
+					-- normal events
+					mainFrame:RegisterEvent(event)
+				end
+				registeredEvents[eventWithArgs] = registeredEvents[eventWithArgs] or {}
+				tinsert(registeredEvents[eventWithArgs], self)
+				if event ~= eventWithArgs then
+					registeredEvents[event] = registeredEvents[event] or {}
+					tinsert(registeredEvents[event], self)
+				end
+			end
+		end
+	end
+
+	local function unregisterUEvent(mod, event)
+		if event:sub(0, 5) == "UNIT_" and event ~= "UNIT_DIED" and event ~= "UNIT_DESTROYED" then
+			local eventName, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8 = strsplit(" ", event)
+			if eventName:sub(eventName:len() - 10) == "_UNFILTERED" then
+				mainFrame:UnregisterEvent(eventName:sub(0, -12))
+			else
+				unregisterUnitEvent(mod, eventName, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8)
+			end
+		end
+	end
+
+	local function findRealEvent(t, val)
+		for _, v in ipairs(t) do
+			local event = strsplit(" ", v)
+			if event == val then
+				return v
+			end
+		end
+	end
+
+	function DBM:UnregisterInCombatEvents(srmOnly, srmIncluded)
+		for event, mods in pairs(registeredEvents) do
+			if srmOnly then
+				local i = 1
+				while mods[i] do
+					if mods[i] == self and event == "SPELL_AURA_REMOVED" then
+						local findEvent = findRealEvent(self.inCombatOnlyEvents, "SPELL_AURA_REMOVED")
+						if findEvent then
+							unregisterCLEUEvent(self, findEvent)
+							break
+						end
+					end
+					i = i +1
+				end
+			elseif (event:sub(0, 6) == "SPELL_"and event ~= "SPELL_NAME_UPDATE" or event:sub(0, 6) == "RANGE_") then
+				local i = 1
+				while mods[i] do
+					if mods[i] == self and (srmIncluded or event ~= "SPELL_AURA_REMOVED") then
+						local findEvent = findRealEvent(self.inCombatOnlyEvents, event)
+						if findEvent then
+							unregisterCLEUEvent(self, findEvent)
+							break
+						end
+					end
+					i = i +1
+				end
+			else
+				local match = false
+				for i = #mods, 1, -1 do
+					if mods[i] == self and checkEntry(self.inCombatOnlyEvents, event) then
+						tremove(mods, i)
+						match = true
+					end
+				end
+				if #mods == 0 or (match and event:sub(0, 5) == "UNIT_" and event:sub(0, -10) ~= "_UNFILTERED" and event ~= "UNIT_DIED" and event ~= "UNIT_DESTROYED") then -- unit events have their own reference count
+					unregisterUEvent(self, event)
+				end
+				if #mods == 0 then
+					registeredEvents[event] = nil
+				end
+			end
+		end
+	end
+
+	function DBM:RegisterShortTermEvents(...)
+		DBM:Debug("RegisterShortTermEvents fired", 2)
+		local _shortTermRegisterEvents = {...}
+		for k, v in pairs(_shortTermRegisterEvents) do
+			if v:sub(0, 5) == "UNIT_" and v:sub(v:len() - 10) ~= "_UNFILTERED" and not v:find(" ") and v ~= "UNIT_DIED" and v ~= "UNIT_DESTROYED" then
+				-- legacy event, oh noes
+				_shortTermRegisterEvents[k] = v--[[ .. " boss1 boss2 boss3 boss4 boss5 target focus"]] -- don't preassign units if the event does not state them. LK Ice Spheres scanner requires listening to the entire raid units
+			end
+		end
+		self.shortTermEventsRegistered = 1
+		self:RegisterEvents(unpack(_shortTermRegisterEvents))
+		-- Fix so we can register multiple short term events. Use at your own risk, as unsucribing will cause
+		-- all short term events to unregister.
+		if not self.shortTermRegisterEvents then
+			self.shortTermRegisterEvents = {}
+		end
+		for k, v in pairs(_shortTermRegisterEvents) do
+			if #self.shortTermRegisterEvents ~= 0 then
+				if not checkEntry(self.shortTermRegisterEvents, v) then -- check to prevent event duplication
+					tinsert(self.shortTermRegisterEvents, v) -- use tinsert instead to achieve numeric order for checkEntry ipairs to work
+				end
+			else
+				self.shortTermRegisterEvents[k] = v
+			end
+		end
+		-- End fix
+	end
+
+	function DBM:UnregisterShortTermEvents()
+		DBM:Debug("UnregisterShortTermEvents fired", 2)
+		if self.shortTermRegisterEvents then
+			DBM:Debug("UnregisterShortTermEvents found registered shortTermRegisterEvents", 2)
+			for event, mods in pairs(registeredEvents) do
+				if event:sub(0, 6) == "SPELL_" or event:sub(0, 6) == "RANGE_" then
+					local i = 1
+					while mods[i] do
+						if mods[i] == self then
+							local findEvent = findRealEvent(self.shortTermRegisterEvents, event)
+							if findEvent then
+								unregisterCLEUEvent(self, findEvent)
+								break
+							end
+						end
+						i = i +1
+					end
+				else
+					local match = false
+					for i = #mods, 1, -1 do
+						if mods[i] == self then
+							local findEvent = findRealEvent(self.shortTermRegisterEvents, event)
+							if findEvent then
+								tremove(mods, i)
+								match = true
+							end
+						end
+					end
+					if #mods == 0 or (match and event:sub(0, 5) == "UNIT_" and event:sub(0, -10) ~= "_UNFILTERED" and event ~= "UNIT_DIED" and event ~= "UNIT_DESTROYED") then
+						unregisterUEvent(self, event)
+						DBM:Debug("unregisterUEvent for unit event "..event.." unregistered", 3)
+					end
+					if #mods == 0 then
+						registeredEvents[event] = nil
+						DBM:Debug("registeredEvents for event "..event.." nilled", 3)
+					end
+				end
+			end
+			self.shortTermEventsRegistered = nil
+			self.shortTermRegisterEvents = nil
+		end
+	end
+
+	DBM:RegisterEvents("ADDON_LOADED")
+
+	function DBM:FilterRaidBossEmote(msg, ...)
+		return handleEvent(nil, "CHAT_MSG_RAID_BOSS_EMOTE_FILTERED", msg:gsub("\124c%x+(.-)\124r", "%1"), ...)
+	end
+
+	local noArgTableEvents = {
+		SWING_DAMAGE = true,
+		SWING_MISSED = true,
+		RANGE_DAMAGE = true,
+		RANGE_MISSED = true,
+		SPELL_DAMAGE = true,
+		SPELL_BUILDING_DAMAGE = true,
+		SPELL_MISSED = true,
+		SPELL_ABSORBED = true,
+		SPELL_HEAL = true,
+		SPELL_ENERGIZE = true,
+		SPELL_PERIODIC_ENERGIZE = true,
+		SPELL_PERIODIC_MISSED = true,
+		SPELL_PERIODIC_DAMAGE = true,
+		SPELL_PERIODIC_DRAIN = true,
+		SPELL_PERIODIC_LEECH = true,
+		SPELL_DRAIN = true,
+		SPELL_LEECH = true,
+		SPELL_CAST_FAILED = true
+	}
+	function DBM:COMBAT_LOG_EVENT_UNFILTERED(timestamp, event, sourceGUID, sourceName, sourceFlags, destGUID, destName, destFlags, extraArg1, extraArg2, extraArg3, extraArg4, extraArg5, extraArg6, extraArg7, extraArg8, extraArg9, extraArg10, extraArg11, extraArg12)
+		if not registeredEvents[event] then return end
+		local eventSub6 = event:sub(0, 6)
+		if (eventSub6 == "SPELL_" or eventSub6 == "RANGE_") --[[and not unfilteredCLEUEvents[event]--]] and registeredSpellIds[event] then -- why is unfilteredCLEUEvents event count even needed here? Just broke the function altogether
+			if not registeredSpellIds[event][extraArg1] then return end
+		end
+		-- process some high volume events without building the whole table which is somewhat faster
+		-- this prevents work-around with mods that used to have their own event handler to prevent this overhead
+		if noArgTableEvents[event] then
+			return handleEvent(nil, event, sourceGUID, sourceName, sourceFlags, destGUID, destName, destFlags, extraArg1, extraArg2, extraArg3, extraArg4, extraArg5, extraArg6, extraArg7, extraArg8, extraArg9, extraArg10, extraArg11, extraArg12)
+		else
+			twipe(args)
+			args.timestamp = timestamp
+			args.event = event
+			args.sourceGUID = sourceGUID
+			args.sourceName = sourceName
+			args.sourceFlags = sourceFlags
+			args.destGUID = destGUID
+			args.destName = destName
+			args.destFlags = destFlags
+			-- taken from Blizzard_CombatLog.lua
+			if eventSub6 == "SPELL_" then
+				args.spellId, args.spellName, args.spellSchool = extraArg1, extraArg2, extraArg3
+				if event == "SPELL_AURA_APPLIED" or event == "SPELL_AURA_REFRESH" or event == "SPELL_AURA_REMOVED" or event == "SPELL_AURA_BROKEN" then
+					args.auraType = extraArg4
+					if not args.sourceName then
+						args.sourceName = args.destName
+						args.sourceGUID = args.destGUID
+						args.sourceFlags = args.destFlags
+					end
+				elseif event == "SPELL_AURA_APPLIED_DOSE" or event == "SPELL_AURA_REMOVED_DOSE" then
+					args.auraType = extraArg4
+					args.amount = extraArg5
+					if not args.sourceName then
+						args.sourceName = args.destName
+						args.sourceGUID = args.destGUID
+						args.sourceFlags = args.destFlags
+					end
+				elseif event == "SPELL_CAST_FAILED" then
+					args.failedType = extraArg4
+				elseif event == "SPELL_INTERRUPT" or event == "SPELL_DISPEL_FAILED" then
+					args.extraSpellId, args.extraSpellName, args.extraSpellSchool = extraArg4, extraArg5, extraArg6
+				elseif event == "SPELL_EXTRA_ATTACKS" then
+					args.amount = extraArg4
+				elseif event == "SPELL_DISPEL" or event == "SPELL_STOLEN" or event == "SPELL_AURA_BROKEN_SPELL" then
+					args.extraSpellId, args.extraSpellName, args.extraSpellSchool, args.auraType = extraArg4, extraArg5, extraArg6, extraArg7
+				end
+			elseif event == "DAMAGE_SHIELD" or event == "DAMAGE_SPLIT" then
+				args.spellId, args.spellName, args.spellSchool, args.amount, args.overkill, args.school, args.resisted, args.blocked, args.absorbed, args.critical, args.glancing, args.crushing = extraArg1, extraArg2, extraArg3, extraArg4, extraArg5, extraArg6, extraArg7, extraArg8, extraArg9, extraArg10, extraArg11, extraArg12
+			elseif event == "DAMAGE_SHIELD_MISSED" then
+				args.spellId, args.spellName, args.spellSchool, args.missType = extraArg1, extraArg2, extraArg3, extraArg4
+			elseif event == "ENCHANT_APPLIED" or event == "ENCHANT_REMOVED" then
+				args.spellName,	args.itemId, args.itemName = extraArg1, extraArg2, extraArg3
+			elseif event == "UNIT_DIED" or event == "UNIT_DESTROYED" then
+				args.sourceName = args.destName
+				args.sourceGUID = args.destGUID
+				args.sourceFlags = args.destFlags
+			elseif event == "ENVIRONMENTAL_DAMAGE" then
+				args.environmentalType, args.amount, args.overkill, args.school, args.resisted, args.blocked, args.absorbed, args.critical, args.glancing, args.crushing = extraArg1, extraArg2, extraArg3, extraArg4, extraArg5, extraArg6, extraArg7, extraArg8, extraArg9, extraArg10
+				args.spellName = _G["ACTION_"..event.."_"..args.environmentalType]
+				args.spellSchool = args.school
+			end
+			return handleEvent(nil, event, args)
+		end
+	end
+	unitMainFrame:SetScript("OnEvent", handleEvent)
+	mainFrame:SetScript("OnEvent", handleEvent)
+end
+
+do
+	local callbacks = {}
+
+	function fireEvent(event, ...)
+		if not callbacks[event] then return end
+		for _, v in ipairs(callbacks[event]) do
+			local ok, err = pcall(v, event, ...)
+			if not ok then DBM:AddMsg(("Error while executing callback %s for event %s: %s"):format(tostring(v), tostring(event), err)) end
+		end
+	end
+
+	function DBM:FireEvent(event, ...)
+		fireEvent(event, ...)
+	end
+
+	function DBM:IsCallbackRegistered(event, f)
+		if not event or type(f) ~= "function" then
+			error("Usage: IsCallbackRegistered(event, callbackFunc)", 2)
+		end
+		if not callbacks[event] then return end
+		for i = 1, #callbacks[event] do
+			if callbacks[event][i] == f then return true end
+		end
+		return false
+	end
+
+	function DBM:RegisterCallback(event, f)
+		if not event or type(f) ~= "function" then
+			error("Usage: DBM:RegisterCallback(event, callbackFunc)", 2)
+		end
+		callbacks[event] = callbacks[event] or {}
+		tinsert(callbacks[event], f)
+		return #callbacks[event]
+	end
+
+	function DBM:UnregisterCallback(event, f)
+		if not event or not callbacks[event] then return end
+		if f then
+			if type(f) ~= "function" then
+				error("Usage: UnregisterCallback(event, callbackFunc)", 2)
+			end
+			--> checking from the end to start and not stoping after found one result in case of a func being twice registered.
+			for i = #callbacks[event], 1, -1 do
+				if callbacks[event][i] == f then tremove (callbacks[event], i) end
+			end
+		else
+			callbacks[event] = nil
+		end
+	end
+end

@@ -73,6 +73,10 @@ def validate(files, config):
 
     spelling = {n.casefold(): n for n in files}
     assert len(spelling) == len(files), 'Case-colliding paths'
+    for library in config.get('embedded_libraries', []):
+        for relative, expected in library['files'].items():
+            name = library['path'] + '/' + relative
+            assert name in files and sha(files[name]) == expected, ('Embedded library pin mismatch', name)
     parsed = inline = 0
     for name, raw in files.items():
         parts = name.split('/')
@@ -149,7 +153,8 @@ def build():
                     source_commit=git('rev-parse','HEAD'),source_dirty=bool(git('status','--porcelain','--untracked-files=no')),
                     asset=config['asset'],sha256=sha(raw),files={n:sha(b)for n,b in sorted(files.items())},
                     roots=config['roots'],native_client_tested=False,upstream_native_versions=config['native_versions'],
-                    tests_sha256=sha((out/'test-results.json').read_bytes()))
+                    tests_sha256=sha((out/'test-results.json').read_bytes()),
+                    embedded_libraries=config.get('embedded_libraries', []))
     (out/'build-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n','utf-8')
     (out/'SHA256SUMS.txt').write_text(sha(raw)+'  '+config['asset']+'\n','utf-8')
     print(json.dumps(dict(version=config['version'],files=len(files),source_tests=source_tests['tests'],

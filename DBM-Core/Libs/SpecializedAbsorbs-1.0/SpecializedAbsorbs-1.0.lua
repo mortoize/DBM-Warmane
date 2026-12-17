@@ -1000,9 +1000,7 @@ local environmentSchools = {
 	SLIME = SCHOOL_MASK_NATURE
 }
 
-function Events.COMBAT_LOG_EVENT_UNFILTERED(timestamp, etype, srcGUID, srcName, srcFlags, dstGUID, dstName, dstFlags, ...)
-	if lib.CheckFlags and not CheckFlags(srcFlags, dstFlags) then return end
-
+local function onCombatLogEvent(timestamp, etype, srcGUID, srcName, srcFlags, dstGUID, dstName, dstFlags, ...)
 	lastCombatLogEvent = timestamp
 	if etype == "SWING_DAMAGE" then
 		local amount, _, _, _, _, absorbed = ...
@@ -1069,6 +1067,18 @@ function Events.COMBAT_LOG_EVENT_UNFILTERED(timestamp, etype, srcGUID, srcName, 
 			CreateAreaTrigger(timestamp, srcGUID, srcName, dstGUID, dstName, AreaTriggers[spellid], spellschool)
 		end
 	end
+end
+
+function Events.COMBAT_LOG_EVENT_UNFILTERED(...)
+	if select("#", ...) < 8 then return end
+	local srcFlags, dstFlags = select(5, ...), select(8, ...)
+	if lib.CheckFlags and not CheckFlags(srcFlags, dstFlags) then return end
+	-- Optional DBM facade; standalone library users keep the original event tuple.
+	local dbm = _G.DBM
+	if type(dbm) == "table" and type(dbm.HasNativeCombatLog) == "function" and type(dbm.GetCombatLogEventInfo) == "function" and dbm:HasNativeCombatLog() then
+		return onCombatLogEvent(dbm:GetCombatLogEventInfo(...))
+	end
+	return onCombatLogEvent(...)
 end
 
 function Events.GROUPING_CHANGED()

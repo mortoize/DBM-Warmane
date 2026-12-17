@@ -1,4 +1,4 @@
-## X-Mortoize-Release: 2026.12.16-Mortoize-RC1
+## X-Mortoize-Release: 2026.12.17-Mortoize-RC1
 ## Interface: 30300
 ## X-Min-Interface: 30300
 
@@ -24,6 +24,7 @@
 compat.lua
 
 Libs\Ace3\LibStub\LibStub.lua
+Libs\LibMortoizeWrathAPI-1.0\LibMortoizeWrathAPI-1.0.xml
 Libs\Ace3\CallbackHandler-1.0\CallbackHandler-1.0.lua
 Libs\Ace3\AceAddon-3.0\AceAddon-3.0.lua
 Libs\Ace3\AceEvent-3.0\AceEvent-3.0.lua
@@ -68,6 +69,8 @@ commonlocal.ru.lua
 
 # Pre-core modules
 modules\Modules.lua
+WrathAPI.lua
+modules\WrathWarnings.lua
 
 modules\SpecRole.lua
 modules\Scheduler.lua
