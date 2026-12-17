@@ -13,7 +13,6 @@ local max, tonumber = max, tonumber
 local CreateFrame = CreateFrame
 local GetCurrentMapAreaID = GetCurrentMapAreaID
 local GetCurrentMapContinent = GetCurrentMapContinent
-local GetItemInfo = GetItemInfo
 local GetLocale = GetLocale
 local GetLootSlotInfo = GetLootSlotInfo
 local GetLootSlotLink = GetLootSlotLink
@@ -1109,7 +1108,7 @@ local itemScanTooltip
 local function BossBanner_ConfigureLootFrame(lootFrame, data) -- moved up from retail source code, to avoid globals
 	-- data: { itemID = itemID, quantity = quantity, slot = slot, lootSourceName = lootSourceName, itemLink = itemLink, texture = texture }
 	local _, itemName, itemRarity, itemTexture, colorString, rarityColor, setName
-	itemName, _, itemRarity, _, _, _, _, _, _, itemTexture = GetItemInfo(data.itemLink)
+	itemName, itemRarity, itemTexture = private.Metadata:LootItem(data.itemLink)
 
 	if not itemTexture then -- uncached item
 		DBM:Debug("BossBanner caught an uncached item: " .. data.itemLink)

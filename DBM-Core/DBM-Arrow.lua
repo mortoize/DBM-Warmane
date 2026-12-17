@@ -1,5 +1,6 @@
 -- This file uses models and textures taken from TomTom. The 3D arrow model was created by Guillotine (curse.guillotine@gmail.com) and 2D minimap textures by Cladhaire.
 
+local _, private = ...
 local L = DBM_CORE_L
 
 ---------------
@@ -12,6 +13,7 @@ DBM.Arrow = {}
 --------------
 local arrowFrame = DBM.Arrow
 local frame, runAwayArrow, targetType, targetPlayer, targetX, targetY, hideTime, hideDistance
+local worldPoint
 
 --------------------------------------------------------
 --  Cache frequently used global variables in locals  --
@@ -30,6 +32,14 @@ frame:SetSize(56, 42)
 frame:SetMovable(true)
 frame:EnableMouse(false)
 frame:RegisterForDrag("LeftButton", "RightButton")
+frame:SetScript("OnHide", function(self)
+	worldPoint = nil
+	self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+	self:UnregisterEvent("ZONE_CHANGED_NEW_AREA")
+end)
+frame:SetScript("OnEvent", function(self)
+	if targetType == "world" then self:Hide() end
+end)
 frame:SetScript("OnDragStart", function(self)
 	self:StartMoving()
 end)
@@ -145,6 +155,18 @@ do
 		if targetType == "static" then
 			return updateArrow(targetX) -- targetX contains the static angle to show
 		end
+		if targetType == "world" or targetType == "player" then
+			local provider = private.ArrowGeometry
+			if type(provider) == "table" then
+				local distance, dx, dy, heading = provider:Get(targetPlayer, worldPoint)
+				if distance then
+					return updateArrow(atan2(-dx, -dy) + (runAwayArrow and pi or 0) - heading, distance)
+				end
+			end
+			-- A frozen world point cannot be reinterpreted as a normalized map
+			-- point after a map/transport/provider change.
+			if targetType == "world" then self:Hide(); return end
+		end
 
 		local x, y = GetPlayerMapPosition("player")
 		if x == 0 and y == 0 then
@@ -193,6 +215,7 @@ end
 
 --/run DBM.Arrow:ShowRunTo(50, 50, 1, nil, true, true, "Waypoint", custom local mapID)
 local function show(runAway, x, y, distance, time, _, _, title)
+	worldPoint = nil
 	if DBM:HasMapRestrictions() then return end
 	local player
 	if type(x) == "string" then
@@ -233,6 +256,35 @@ end
 
 function arrowFrame:ShowRunAway(...)
 	return show(true, ...)
+end
+
+-- Explicit session pilot: world bearings correct the old normalized-map
+-- aspect ratio. Keep map/static/rotate public contracts unchanged by default.
+function arrowFrame:SetWorldGeometryEnabled(enabled)
+	if type(enabled) ~= "boolean" then return false end
+	private.ArrowGeometry.enabled = enabled
+	return true
+end
+
+-- Called at the encounter's existing destination callback, never by scanning
+-- for a ground-spell victim. The destination is frozen at this exact call.
+function arrowFrame:ShowRunAwayFromUnit(unit, distance, time, legacyPosition, legacySetMap)
+	local point = private.ArrowGeometry:Capture(unit)
+	if point and not DBM:HasMapRestrictions() then
+		show(true, 0, 0, distance, time)
+		targetType, targetPlayer, worldPoint = "world", nil, point
+		frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+		frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+		return
+	end
+	-- Preserve the encounter's original map binding. Most callers use dynamic
+	-- globals; older modules with captured locals can pass those exact getters.
+	local x, y = (legacyPosition or _G.GetPlayerMapPosition)(unit)
+	if x == 0 and y == 0 then
+		(legacySetMap or _G.SetMapToCurrentZone)()
+		x, y = (legacyPosition or _G.GetPlayerMapPosition)(unit)
+	end
+	return self:ShowRunAway(x, y, distance, time)
 end
 
 -- shows a static arrow

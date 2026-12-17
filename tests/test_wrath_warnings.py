@@ -20,6 +20,21 @@ class WarningCases:
     def vm(self, **kwargs):
         return runtime(self.engine, **kwargs)
 
+    def test_native_soundkit_channel_duplicate_policy_and_file_priority(self):
+        self.check('''nativeSounds={};C_Sound={PlaySound=function(...)nativeSounds[#nativeSounds+1]={n=select('#',...),...}end};DBM:PlaySound(12345,true);assert(#nativeSounds==1 and #sounds==0 and nativeSounds[1][2]=='Master'and nativeSounds[1][3]==false and nativeSounds[1][4]==false and nativeSounds[1].n==4);DBM.Options.UseSoundChannel='SFX';DBM:PlaySound(12346);assert(nativeSounds[2][2]=='SFX');DBM:PlaySound(850,true);assert(#nativeSounds==2 and #sounds==1 and sounds[1][1]=='file');assert(#events==3)''')
+
+    def test_native_sound_fault_no_same_request_retry_late_and_recovery(self):
+        self.check('''soundCalls=0;C_Sound={PlaySound=function()soundCalls=soundCalls+1;error('after possible effect')end};DBM:PlaySound(12345);assert(soundCalls==1 and #sounds==0);DBM:PlaySound(12345);assert(soundCalls==1 and #sounds==1);C_Sound.PlaySound=function()soundCalls=soundCalls+1 end;DBM:PlaySound(12345);assert(soundCalls==2 and #sounds==1);C_Sound=nil;DBM:PlaySound(12345);assert(#sounds==2);C_Sound={PlaySound=function()soundCalls=soundCalls+1;return false end};DBM:PlaySound(12345);assert(soundCalls==3 and #sounds==2)''')
+
+    def test_partial_sound_and_existing_silent_filters(self):
+        self.check('''C_Sound={PlaySound=true};DBM:PlaySound(12345);assert(#sounds==1);C_Sound.PlaySound=function()error('silent request reached native')end;DBM.Options.SilentMode=true;DBM:PlaySound(12345);assert(#sounds==1);DBM.Options.SilentMode=false;DBM:PlaySound('');DBM:PlaySound('None');assert(#sounds==1)''')
+
+    def test_owned_border_native_solid_and_reduced_motion_lifecycle(self):
+        self.check('''assert(DBM.Flash:SetStyle('border',true));local w=NewWarning();local token=Private.WrathWarnings:ShowFlash(w,0,.4,.8,1,.2,0);assert(#textures==4 and nativeColorCalls==4 and named.DBMFlash.alpha==1 and named.DBMFlash.color[4]==0);for _,t in ipairs(textures)do assert(t.shown and t.solid[1]==0 and t.solid[4]==.2)end;Tick(.5);assert(named.DBMFlash.alpha==1);Tick(.5);assert(not DBM.Flash:IsShown());assert(not DBM.Flash:HideOwned(token));DBM.Flash:Show(1,0,0,1,.2,1);Tick(1);assert(named.DBMFlash.alpha==1);Tick(1);assert(not DBM.Flash:IsShown());assert(DBM.Flash:SetStyle('fullscreen'));DBM.Flash:Show();assert(named.DBMFlash.alpha==0 and named.DBMFlash.color[4]==.3);for _,t in ipairs(textures)do assert(not t.shown)end''')
+
+    def test_border_legacy_widget_fault_and_no_double_frame_or_timer(self):
+        self.check('''DBM.Flash:SetStyle('border');DBM.Flash:Show();for _,t in ipairs(textures)do t.SetColorTexture=false end;DBM.Flash:Show(1,0,0,.4,.3,0);assert(#textures==4 and textures[1].texture=='Interface\\\\Buttons\\\\WHITE8X8'and textures[1].vertex[4]==.3);for _,t in ipairs(textures)do t.SetColorTexture=function()error('owned texture fault')end end;DBM.Flash:Show(.2,.3,.4,.4,.25);assert(textures[1].vertex[1]==.2 and textures[1].vertex[4]==.25);for _,t in ipairs(textures)do t.SetColorTexture=function(self,...)self.solid={...}end end;DBM.Flash:Show(.8,.7,.6,.4,.5);assert(textures[1].solid[1]==.8 and textures[1].solid[4]==.5);for _,v in ipairs(textures[1].vertex)do assert(v==1)end;assert(not DBM.Flash:SetStyle('unknown')and not DBM.Flash:SetStyle('border',1));DBM.Flash:Hide();assert(not DBM.Flash:IsShown())''')
+
     def check(self, code, **kwargs):
         lua = self.vm(**kwargs)
         lua.execute(code)
@@ -286,7 +301,7 @@ for i=1,2000 do Tick(.01)end;assert(named.DBMFlash.alphaCalls==alphaWrites)''')
 
     def test_red_control_missing_show_reset_is_detected(self):
         def mutate(source):
-            old = '\tframe:SetAlpha(0)\n\tframe:Show()'
+            old = '\tframe:SetAlpha(reducedMotion and 1 or 0)\n\tframe:Show()'
             self.assertIn(old, source)
             return source.replace(old, '\tframe:Show()', 1)
         with self.assertRaisesRegex(Exception, 'assertion failed'):

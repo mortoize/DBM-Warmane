@@ -81,12 +81,7 @@ end
 		warnShadowCrash:Show(targetname)
 	end
 	if uId and self.Options.CrashArrow then
-		local x, y = GetPlayerMapPosition(uId)
-		if x == 0 and y == 0 then
-			SetMapToCurrentZone()
-			x, y = GetPlayerMapPosition(uId)
-		end
-		DBM.Arrow:ShowRunAway(x, y, 13, 5) -- 15yd was too conservative. Try 13yd instead (from personal testing, the hitbox was around ~12.5yd)
+		DBM.Arrow:ShowRunAwayFromUnit(uId, 13, 5) -- 15yd was too conservative. Try 13yd instead (from personal testing, the hitbox was around ~12.5yd)
 	end
 end]]
 
@@ -144,12 +139,7 @@ function mod:SPELL_CAST_SUCCESS(args)
 		end
 		if self.Options.CrashArrow then
 			local uId = DBM:GetRaidUnitId(args.destName)
-			local x, y = GetPlayerMapPosition(uId)
-			if x == 0 and y == 0 then
-				SetMapToCurrentZone()
-				x, y = GetPlayerMapPosition(uId)
-			end
-			DBM.Arrow:ShowRunAway(x, y, 13, 5) -- 15yd was too conservative. Try 13yd instead (from personal testing, the hitbox was around ~12.5yd)
+			DBM.Arrow:ShowRunAwayFromUnit(uId, 13, 5) -- 15yd was too conservative. Try 13yd instead (from personal testing, the hitbox was around ~12.5yd)
 		end
 	elseif spellId == 63276 then	-- Mark of the Faceless
 		if self.Options.SetIconOnLifeLeach then

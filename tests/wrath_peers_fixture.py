@@ -181,7 +181,8 @@ def dbt_consumer(lua):
     defaults=source[source.index('DBT.DefaultOptions = {'):source.index('\nlocal barPrototype,')]
     update=source[source.index('local colorVariables = {'):source.index('\nfunction barPrototype:RemoveFromList')]
     creation=source[source.index('\tlocal mt = {__index = barPrototype}'):source.index('\ndo\n\tlocal gsub = string.gsub')]
-    methods='\n'.join(method(n)for n in ['DBT:GetBarIterator','DBT:GetBar','DBT:CancelBar','DBT:UpdateBars','barPrototype:SetTimer','barPrototype:Pause','barPrototype:Resume','barPrototype:ResetAnimations','barPrototype:SetElapsed','barPrototype:SetText','barPrototype:SetIcon','barPrototype:RemoveFromList','barPrototype:Cancel'])
+    anchor=source[source.index('local function anchorBar('):source.index('function DBT:UpdateBars(')]if'local function anchorBar('in source else''
+    methods=anchor+'\n'+'\n'.join(method(n)for n in ['DBT:GetBarIterator','DBT:GetBar','DBT:CancelBar','DBT:UpdateBars','barPrototype:SetTimer','barPrototype:Pause','barPrototype:Resume','barPrototype:ResetAnimations','barPrototype:SetElapsed','barPrototype:SetText','barPrototype:SetIcon','barPrototype:RemoveFromList','barPrototype:Cancel','barPrototype:MoveToNextPosition'])
     host=r'''
 DBT.bars={};DBT.numBars=0
 local barPrototype,unusedBarObjects={},{};local smallBars,largeBars={},{};local smallBarsAnchor,largeBarsAnchor={},{};local barIsAnimating=false
@@ -192,16 +193,18 @@ local serial=0
 local function widget(name)
  local w={name=name,value=0,width=200,color={1,.7,0,1}}
  function w:GetName()return self.name end;function w:Hide()self.hidden=true end
+ function w:GetRight()return(self.point and self.point[4]or 0)+self.width/2 end;function w:GetTop()return self.point and self.point[5]or 0 end
  function w:SetValue(v)self.value=v end;function w:GetValue()return self.value end;function w:GetWidth()return self.width end
  function w:SetText(v)self.text=v end;function w:SetTexture(v)self.texture=v end
  function w:SetStatusBarColor(...)self.color={...}end;function w:GetStatusBarColor()return unpack(self.color)end
  function w:SetAlpha(v)self.alpha=v end;function w:SetVertexColor(...)self.vertex={...}end
- function w:ClearAllPoints()end;function w:SetPoint(...)self.point=pack(...)end;function w:SetSize(w,h)self.width=w;self.height=h end
+ function w:ClearAllPoints()end;function w:SetPoint(...)self.point=pack(...);dbtPointWrites=(dbtPointWrites or 0)+1 end;function w:SetSize(w,h)self.width=w;self.height=h end
+ for _,key in ipairs({'SetFont','SetStatusBarTexture','SetTextColor','SetScale','SetTexCoord','Show','SetWidth'})do w[key]=function(self,...)self[key..'Args']=pack(...)end end
  return w
 end
 local function createBarFrame()
  serial=serial+1;local name='PeerDBTBar'..serial;local f=widget(name);_G[name]=f
- for _,suffix in ipairs({'Bar','BarSpark','BarTimer','BarName','BarIcon1','BarIcon2'})do _G[name..suffix]=widget(name..suffix)end
+ for _,suffix in ipairs({'Bar','BarSpark','BarTimer','BarName','BarIcon1','BarIcon2','BarVariance','BarVarianceBorder'})do _G[name..suffix]=widget(name..suffix)end
  return f
 end
 '''

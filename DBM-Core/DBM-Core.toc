@@ -1,4 +1,4 @@
-## X-Mortoize-Release: 2026.12.17-Mortoize-RC3
+## X-Mortoize-Release: 2026.12.17-Mortoize-RC4
 ## Interface: 30300
 ## X-Min-Interface: 30300
 
@@ -73,6 +73,9 @@ WrathAPI.lua
 modules\WrathWarnings.lua
 modules\RangeGeometry.lua
 modules\RangeGeometryProbe.lua
+modules\AuraQuery.lua
+modules\Metadata.lua
+modules\ArrowGeometry.lua
 
 modules\SpecRole.lua
 modules\Scheduler.lua

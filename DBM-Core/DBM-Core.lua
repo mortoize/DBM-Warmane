@@ -535,6 +535,16 @@ local UnitDetailedThreatSituation = UnitDetailedThreatSituation
 local UnitIsPartyLeader, UnitIsRaidOfficer = UnitIsPartyLeader, UnitIsRaidOfficer
 local PlaySoundFile, PlaySound = PlaySoundFile, PlaySound
 
+local function GetAddOnMetadata(addon, key)
+	return private.Metadata:AddOnMetadata(addon, key)
+end
+local function GetCVar(name)
+	return private.Metadata:CVar(name)
+end
+local function GetCVarBool(name)
+	return private.Metadata:CVarBool(name)
+end
+
 local SendAddonMessage = SendAddonMessage
 
 -- for Phanx' Class Colors
@@ -6084,13 +6094,16 @@ do
 			if ingameSoundPath[path] then
 				PlaySoundFile(ingameSoundPath[path])
 			else
-				PlaySound(path)
-				if not GetCVarBool("Sound_EnableSFX") then
+				local native = private.WrathWarnings and private.WrathWarnings:PlaySoundKit(path, "Master")
+				if not native then PlaySound(path) end
+				if not native and not GetCVarBool("Sound_EnableSFX") then
 					self:AddMsg("No sound because SFX is disabled and DBM ingameSoundPath table does not have a sound path for " .. path .. ". Report the path (the numbers) to maintainer on Discord or Github.")
 				end
 			end
 		else
-			PlaySound(path) -- Using SFX channel, leave forceNoDuplicates on.
+			if not (private.WrathWarnings and private.WrathWarnings:PlaySoundKit(path, "SFX")) then
+				PlaySound(path) -- Using SFX channel, leave forceNoDuplicates on.
+			end
 		end
 		fireEvent("DBM_PlaySound", path)
 	end
@@ -6113,6 +6126,14 @@ function DBM:GetSpellInfo(spellId)
 	else--Good request, return now
 		return name, rank, icon, cost, isFunnel, powerType, castingTime, minRange, maxRange
 	end
+end
+
+function DBM:GetSpellName(spellId)
+	return private.Metadata:SpellName(spellId)
+end
+
+function DBM:GetSpellIcon(spellId)
+	return private.Metadata:SpellIcon(spellId)
 end
 
 function DBM:UnitAura(uId, spellInput, spellInput2, spellInput3, spellInput4)
@@ -8317,7 +8338,7 @@ do
 		if customName then
 			spellName = customName
 		else
-			spellName = (spellId or 0) >= 6 and DBM:GetSpellInfo(spellId) or CL.UNKNOWN
+			spellName = (spellId or 0) >= 6 and DBM:GetSpellName(spellId) or CL.UNKNOWN
 		end
 		local text
 		if announceType == "cast" then
@@ -8533,7 +8554,7 @@ do
 				color = DBM.Options.WarningColors[color or 1] or DBM.Options.WarningColors[1],
 				sound = soundOption or 1,
 				mod = self,
-				icon = (type(icon) == "number" and ( icon <=8 and (iconFolder .. icon) or select(3, GetSpellInfo(icon)))) or icon or "Interface\\Icons\\Spell_Nature_WispSplode",
+				icon = (type(icon) == "number" and ( icon <=8 and (iconFolder .. icon) or DBM:GetSpellIcon(icon))) or icon or "Interface\\Icons\\Spell_Nature_WispSplode",
 			},
 			mt
 		)
@@ -8578,7 +8599,7 @@ do
 				announceType = announceType,
 				color = DBM.Options.WarningColors[color or 1] or DBM.Options.WarningColors[1],
 				mod = self,
-				icon = (type(icon) == "number" and (icon <=8 and (iconFolder .. icon) or select(3, GetSpellInfo(icon)))) or icon or "Interface\\Icons\\Spell_Nature_WispSplode",
+				icon = (type(icon) == "number" and (icon <=8 and (iconFolder .. icon) or DBM:GetSpellIcon(icon))) or icon or "Interface\\Icons\\Spell_Nature_WispSplode",
 				sound = soundOption or 1,
 				type = announceType,
 				spellId = spellId,
@@ -9324,7 +9345,7 @@ do
 		if customName then
 			spellName = customName
 		else
-			spellName = (spellId or 0) >= 6 and DBM:GetSpellInfo(spellId) or CL.UNKNOWN
+			spellName = (spellId or 0) >= 6 and DBM:GetSpellName(spellId) or CL.UNKNOWN
 		end
 		if announceType == "prewarn" then
 			if type(stacks) == "string" then
@@ -9736,7 +9757,7 @@ do
 				spellId = spellId,
 				spellName = spellName,
 				stacks = stacks,
-				icon = select(3, GetSpellInfo(spellId))
+				icon = DBM:GetSpellIcon(spellId)
 			},
 			mt
 		)
@@ -10854,7 +10875,7 @@ do
 		local id = self.id..pformat((("\t%s"):rep(select("#", ...))), ...)
 		local bar = DBT:GetBar(id)
 		if bar then
-			return bar:SetIcon((type(icon) == "number" and ( icon <=8 and (iconFolder .. icon) or select(3, GetSpellInfo(icon)))) or icon or "Interface\\Icons\\Spell_Nature_WispSplode")
+			return bar:SetIcon((type(icon) == "number" and ( icon <=8 and (iconFolder .. icon) or DBM:GetSpellIcon(icon))) or icon or "Interface\\Icons\\Spell_Nature_WispSplode")
 		end
 	end
 
@@ -10916,7 +10937,7 @@ do
 				timer, minTimer, varianceDuration = parseVarianceFromTimer(timer)
 			end
 		end
-		local icon = type(texture) == "number" and ( texture <=8 and (iconFolder .. texture) or select(3, GetSpellInfo(texture))) or texture or "Interface\\Icons\\Spell_Nature_WispSplode"
+		local icon = type(texture) == "number" and ( texture <=8 and (iconFolder .. texture) or DBM:GetSpellIcon(texture)) or texture or "Interface\\Icons\\Spell_Nature_WispSplode"
 		local waSpecialKey, simpType
 		if customType then
 			simpType = timerTypeSimplification[customType] or customType
@@ -11002,20 +11023,20 @@ do
 			spellName = select(2, GetAchievementInfo(spellId))
 			icon = type(texture) == "number" and select(10, GetAchievementInfo(texture)) or texture or spellId and select(10, GetAchievementInfo(spellId))
 		elseif timerType == "cdspecial" or timerType == "nextspecial" or timerType == "stage" or timerType == "stagecount" or timerType == "stagecountcycle" or timerType == "stagecontext" or timerType == "stagecontextcount" or timerType == "intermission" or timerType == "intermissioncount" then
-			icon = type(texture) == "number" and select(3, GetSpellInfo(texture)) or texture or (type(spellId) == "number" and select(3, GetSpellInfo(spellId))) or "Interface\\Icons\\Spell_Nature_WispSplode"
+			icon = type(texture) == "number" and DBM:GetSpellIcon(texture) or texture or (type(spellId) == "number" and DBM:GetSpellIcon(spellId)) or "Interface\\Icons\\Spell_Nature_WispSplode"
 			if timerType == "stage" or timerType == "stagecount" or timerType == "stagecountcycle" or timerType == "stagecontext" or timerType == "stagecontextcount" or timerType == "intermission" or timerType == "intermissioncount" then
 				colorType = 6
 			end
 		elseif timerType == "roleplay" then
-			icon = type(texture) == "number" and select(3, GetSpellInfo(texture)) or texture or (type(spellId) == "number" and select(3, GetSpellInfo(spellId))) or "Interface\\Icons\\SPELL_HOLY_BORROWEDTIME"
+			icon = type(texture) == "number" and DBM:GetSpellIcon(texture) or texture or (type(spellId) == "number" and DBM:GetSpellIcon(spellId)) or "Interface\\Icons\\SPELL_HOLY_BORROWEDTIME"
 			colorType = 6
 		elseif timerType == "adds" or timerType == "addscustom" then
-			icon = type(texture) == "number" and select(3, GetSpellInfo(texture)) or texture or (type(spellId) == "number" and select(3, GetSpellInfo(spellId))) or "Interface\\Icons\\Spell_Nature_WispSplode"
+			icon = type(texture) == "number" and DBM:GetSpellIcon(texture) or texture or (type(spellId) == "number" and DBM:GetSpellIcon(spellId)) or "Interface\\Icons\\Spell_Nature_WispSplode"
 			colorType = 1
 		else
-			spellName = DBM:GetSpellInfo(spellId or 0)
+			spellName = DBM:GetSpellName(spellId or 0)
 			if spellName then
-				icon = type(texture) == "number" and ( texture <=8 and (iconFolder .. texture) or select(3, GetSpellInfo(texture))) or texture or spellId and select(3, GetSpellInfo(spellId))
+				icon = type(texture) == "number" and ( texture <=8 and (iconFolder .. texture) or DBM:GetSpellIcon(texture)) or texture or spellId and DBM:GetSpellIcon(spellId)
 			else
 				icon = nil
 			end
@@ -11026,7 +11047,7 @@ do
 			--If timertext is a number, accept it as a secondary auto translate spellid
 			if DBM.Options.ShortTimerText and type(timerText) == "number" then
 				timerTextValue = timerText
-				spellName = DBM:GetSpellInfo(timerText or 0)--Override Cached spell Name
+				spellName = DBM:GetSpellName(timerText or 0)--Override Cached spell Name
 			else
 				timerTextValue = self.localization.timers[timerText] or timerText--Check timers table first, otherwise accept it as literal timer text
 			end

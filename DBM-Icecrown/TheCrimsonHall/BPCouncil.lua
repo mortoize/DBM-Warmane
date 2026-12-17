@@ -145,12 +145,7 @@ function mod:ShockVortexTarget(targetname, uId)
 				specWarnVortexNear:Play("watchstep")
 				soundSpecWarnVortexNear:Play("Interface\\AddOns\\DBM-Core\\sounds\\RaidAbilities\\vortexNear.mp3")
 				if self.Options.VortexArrow then
-					local x, y = GetPlayerMapPosition(uId)
-					if x == 0 and y == 0 then
-						SetMapToCurrentZone()
-						x, y = GetPlayerMapPosition(uId)
-					end
-					DBM.Arrow:ShowRunAway(x, y, 10, 5)
+					DBM.Arrow:ShowRunAwayFromUnit(uId, 10, 5)
 				end
 			else
 				warnShockVortex:Show(targetname)

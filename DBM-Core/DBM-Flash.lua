@@ -9,6 +9,8 @@ DBM.Flash = {}
 local flashFrame = DBM.Flash
 local frame, duration, elapsed, totalRepeat
 local activeOwner, activeGeneration, activeModule
+local borderTextures
+local style, reducedMotion = "fullscreen", false
 
 --------------------
 --  Create Frame  --
@@ -45,11 +47,45 @@ frame:SetScript("OnUpdate", function(self, e)
 		end
 		elapsed = 0
 		totalRepeat = totalRepeat - 1
-		self:SetAlpha(0)
+		self:SetAlpha(reducedMotion and 1 or 0)
 		return
 	end
-	self:SetAlpha(-(elapsed / (duration / 2) - 1) ^ 2 + 1)
+	self:SetAlpha(reducedMotion and 1 or -(elapsed / (duration / 2) - 1) ^ 2 + 1)
 end)
+
+local function showBorder(red, green, blue, alpha)
+	if not borderTextures then
+		borderTextures = {}
+		for i = 1, 4 do borderTextures[i] = frame:CreateTexture(nil, "OVERLAY") end
+		local top, bottom, left, right = unpack(borderTextures)
+		top:SetPoint("TOPLEFT"); top:SetPoint("TOPRIGHT"); top:SetHeight(8)
+		bottom:SetPoint("BOTTOMLEFT"); bottom:SetPoint("BOTTOMRIGHT"); bottom:SetHeight(8)
+		left:SetPoint("TOPLEFT"); left:SetPoint("BOTTOMLEFT"); left:SetWidth(8)
+		right:SetPoint("TOPRIGHT"); right:SetPoint("BOTTOMRIGHT"); right:SetWidth(8)
+	end
+	for _, texture in ipairs(borderTextures) do
+		local native = texture.SetColorTexture
+		if type(native) == "function" and pcall(native, texture, red, green, blue, alpha) then
+			-- A prior legacy fallback may still tint this same owned texture.
+			-- Native solid material and vertex tint multiply in the renderer.
+			texture:SetVertexColor(1, 1, 1, 1)
+		else
+			texture:SetTexture("Interface\\Buttons\\WHITE8X8")
+			texture:SetVertexColor(red, green, blue, alpha)
+		end
+		texture:Show()
+	end
+end
+
+-- Explicit session display choice. Existing five profiles and the public
+-- six-argument Show call retain their fullscreen/default motion behavior.
+function flashFrame:SetStyle(value, noMotion)
+	if value ~= "fullscreen" and value ~= "border" then return false end
+	if noMotion ~= nil and type(noMotion) ~= "boolean" then return false end
+	style, reducedMotion = value, noMotion == true
+	self:Hide()
+	return true
+end
 
 function flashFrame:Show(red, green, blue, dur, alpha, repeatFlash, owner)
 	duration = dur or 0.4
@@ -60,8 +96,14 @@ function flashFrame:Show(red, green, blue, dur, alpha, repeatFlash, owner)
 	activeOwner = type(owner) == "table" and owner or nil
 	activeGeneration = activeOwner and activeOwner.generation
 	activeModule = activeOwner and activeOwner.mod
-	frame:SetBackdropColor(red or 1, green or 0, blue or 0, alpha or 0.3)
-	frame:SetAlpha(0)
+	if borderTextures then for _, texture in ipairs(borderTextures) do texture:Hide() end end
+	if style == "border" then
+		frame:SetBackdropColor(0, 0, 0, 0)
+		showBorder(red or 1, green or 0, blue or 0, alpha or 0.3)
+	else
+		frame:SetBackdropColor(red or 1, green or 0, blue or 0, alpha or 0.3)
+	end
+	frame:SetAlpha(reducedMotion and 1 or 0)
 	frame:Show()
 end
 

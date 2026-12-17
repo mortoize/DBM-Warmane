@@ -32,6 +32,10 @@ function methods:SetTextColor(...)self.textColor={...}end
 function methods:SetShadowOffset(...)self.shadow={...}end
 function methods:ClearAllPoints()self.point=nil end
 function methods:CreateFontString(name)local f=CreateFrame('FontString',name,self);return f end
+function methods:SetTexture(v)self.texture=v end
+function methods:SetVertexColor(...)self.vertex={...}end
+function methods:SetColorTexture(...)self.solid={...};nativeColorCalls=(nativeColorCalls or 0)+1 end
+function methods:CreateTexture()local f=CreateFrame('Texture',nil,self);textures=textures or{};textures[#textures+1]=f;return f end
 function CreateFrame(kind,name,parent)
  local f=setmetatable({kind=kind,name=name,parent=parent,shown=true,alpha=1,scripts={}},{__index=methods})
  frames[#frames+1]=f;if name then named[name]=f end;return f
@@ -97,6 +101,7 @@ def runtime(kind, service=True, flash_transform=None, service_transform=None):
     blocks += '\n' + section(core, 'function bossModPrototype:DisableMod()', 'function bossModPrototype:Stop()')
     blocks += '\n' + section(core, 'function DBM:Disable(forceDisable)', 'function DBM:Enable()')
     blocks += '\n' + section(core, 'function DBM:AntiSpam(time, id)', 'function DBM:InCombat()')
+    blocks += '\n' + section(core, 'function DBM:GetSpellName(spellId)', 'function DBM:UnitAura(')
     blocks += '\n' + section(core, 'local FlashWindow = FlashWindow', 'do\n\t--Search Tags: iconto')
     blocks += '''
 function NewMod(id)
@@ -109,6 +114,7 @@ function NewWarning(number,voice,mod)return (mod or Mod):NewSpecialWarning('Dang
     # Load the pre-core helper as the TOC would; it must not allocate UI objects.
     lua.execute('Private = {}')
     loader = lua.eval('function(code, private) return assert(loadstring(code))("DBM-Core", private) end')
+    loader((ROOT / 'DBM-Core/modules/Metadata.lua').read_text('utf-8-sig'), lua.globals().Private)
     if service:
         loader(service_transform(helper) if service_transform else helper, lua.globals().Private)
     source = prefix + '\n' + (flash_transform(flash) if flash_transform else flash) + '\n' + blocks

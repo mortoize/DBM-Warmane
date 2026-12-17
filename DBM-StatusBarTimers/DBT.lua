@@ -730,7 +730,15 @@ function DBT:SetAnnounceHook(f)
 	self.announceHook = f
 end
 
-function DBT:UpdateBars(sortBars)
+local function anchorBar(bar, anchor, x, y, skipUnchanged)
+	if skipUnchanged and not bar.moving and bar.layoutFrame == bar.frame
+		and bar.layoutAnchor == anchor and bar.layoutX == x and bar.layoutY == y then return end
+	bar.frame:ClearAllPoints()
+	bar.frame:SetPoint("TOP", anchor, "TOP", x, y)
+	bar.layoutFrame, bar.layoutAnchor, bar.layoutX, bar.layoutY = bar.frame, anchor, x, y
+end
+
+function DBT:UpdateBars(sortBars, skipUnchanged)
 	if sortBars and self.Options.Sort ~= "None" then
 		tsort(largeBars, function(x, y)
 			if self.Options.HugeSort == "Invert" then
@@ -745,13 +753,15 @@ function DBT:UpdateBars(sortBars)
 			return x.timer > y.timer
 		end)
 	end
+	-- Only the existing per-bar update opts in. Public UpdateBars calls still
+	-- force anchors, including skin/config writers. Animated layouts retain the
+	-- original writes; timer, spark, color and text updates are never skipped.
+	skipUnchanged = skipUnchanged and self.Options.BarStyle == "NoAnim"
 	for i, bar in ipairs(largeBars) do
-		bar.frame:ClearAllPoints()
-		bar.frame:SetPoint("TOP", largeBarsAnchor, "TOP", (i - 1) * self.Options.HugeBarXOffset, ((i - 1) * (self.Options.HugeHeight + self.Options.HugeBarYOffset)) * (self.Options.ExpandUpwardsLarge and 1 or -1))
+		anchorBar(bar, largeBarsAnchor, (i - 1) * self.Options.HugeBarXOffset, ((i - 1) * (self.Options.HugeHeight + self.Options.HugeBarYOffset)) * (self.Options.ExpandUpwardsLarge and 1 or -1), skipUnchanged)
 	end
 	for i, bar in ipairs(smallBars) do
-		bar.frame:ClearAllPoints()
-		bar.frame:SetPoint("TOP", smallBarsAnchor, "TOP", (i - 1) * self.Options.BarXOffset, ((i - 1) * (self.Options.Height + self.Options.BarYOffset)) * (self.Options.ExpandUpwards and 1 or -1))
+		anchorBar(bar, smallBarsAnchor, (i - 1) * self.Options.BarXOffset, ((i - 1) * (self.Options.Height + self.Options.BarYOffset)) * (self.Options.ExpandUpwards and 1 or -1), skipUnchanged)
 	end
 end
 
@@ -1100,7 +1110,7 @@ function barPrototype:Update(elapsed)
 		self:RemoveFromList()
 		self:Enlarge()
 	end
-	DBT:UpdateBars()
+	DBT:UpdateBars(nil, true)
 end
 
 function barPrototype:RemoveFromList()
@@ -1120,6 +1130,7 @@ function barPrototype:Cancel()
 end
 
 function barPrototype:ApplyStyle()
+	self.layoutFrame, self.layoutAnchor, self.layoutX, self.layoutY = nil, nil, nil, nil
 	local frame = self.frame
 	local frame_name = frame:GetName()
 	local bar = _G[frame_name.."Bar"]
@@ -1230,6 +1241,7 @@ end
 
 -- MoveToNextPosition: Animates the bars up and down when a timer is added or deleted.
 function barPrototype:MoveToNextPosition()
+	self.layoutFrame, self.layoutAnchor, self.layoutX, self.layoutY = nil, nil, nil, nil
 	if self.moving == "enlarge" or not self.frame then
 		return
 	end
@@ -1261,6 +1273,7 @@ end
 
 -- Enlarge: Fires once when a Small Bar starts to move towards the Huge Bar anchor
 function barPrototype:Enlarge()
+	self.layoutFrame, self.layoutAnchor, self.layoutX, self.layoutY = nil, nil, nil, nil
 	local oldX = self.frame:GetRight() - self.frame:GetWidth()/2
 	local oldY = self.frame:GetTop()
 	local Enlarged = self.enlarged

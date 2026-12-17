@@ -267,12 +267,7 @@ function mod:SPELL_AURA_APPLIED(args)
 			if self.Options.MaladyArrow then
 				local uId = DBM:GetRaidUnitId(args.destName)
 				if uId then
-					local x, y = GetPlayerMapPosition(uId)
-					if x == 0 and y == 0 then
-						SetMapToCurrentZone()
-						x, y = GetPlayerMapPosition(uId)
-					end
-					DBM.Arrow:ShowRunAway(x, y, 12, 5)
+					DBM.Arrow:ShowRunAwayFromUnit(uId, 12, 5)
 				end
 			end
 		end

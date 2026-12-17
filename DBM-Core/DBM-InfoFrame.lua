@@ -1,6 +1,7 @@
 ---------------
 --  Globals  --
 ---------------
+local _, private = ...
 DBM.InfoFrame = {}
 
 -------------------
@@ -39,6 +40,23 @@ local lines, sortedLines, icons, value = {}, {}, {}, {}
 local playerName = UnitName("player")
 local AceTimer = LibStub("AceTimer-3.0")
 local SpecializedAbsorbs = LibStub("SpecializedAbsorbs-1.0")
+
+local function readAura(unit, filter, input)
+	local query = type(private) == "table" and private.AuraQuery
+	if type(query) == "table" and type(query.Find) == "function" then
+		local handled, name, count, expiry = query:Find(unit, filter, input)
+		if handled then return name, count, expiry end
+	end
+	local name, count, expiry
+	if filter == "HELPFUL" then
+		local n, _, _, c, _, _, e = DBM:UnitBuff(unit, input)
+		name, count, expiry = n, c, e
+	else
+		local n, _, _, c, _, _, e = DBM:UnitDebuff(unit, input)
+		name, count, expiry = n, c, e
+	end
+	return name, count, expiry
+end
 ---------------------
 --  Dropdown Menu  --
 ---------------------
@@ -388,7 +406,7 @@ local function updatePlayerPower()
 	-- Value 4 is the noUpdate handler
 	-- Value 5 is sorting method, handled in show handler
 	for uId in DBM:GetGroupMembers() do
-		if not spellFilter or not DBM:UnitDebuff(uId, spellFilter) then
+		if not spellFilter or not readAura(uId, 'HARMFUL', spellFilter) then
 			local maxPower = UnitPowerMax(uId, powerType)
 			if maxPower ~= 0 and not UnitIsDeadOrGhost(uId) and UnitPower(uId, powerType) / UnitPowerMax(uId, powerType) * 100 >= threshold then
 				lines[DBM:GetUnitFullName(uId)] = UnitPower(uId, powerType)
@@ -652,7 +670,7 @@ local function updatePlayerBuffs()
 	for uId in DBM:GetGroupMembers() do
 		if tankIgnored and (UnitGroupRolesAssigned(uId) == "TANK" or GetPartyAssignment("MAINTANK", uId, 1)) then
 		else
-			if not DBM:UnitBuff(uId, spellName) and not UnitIsDeadOrGhost(uId) then
+			if not readAura(uId, 'HELPFUL', spellName) and not UnitIsDeadOrGhost(uId) then
 				lines[DBM:GetUnitFullName(uId)] = ""
 			end
 		end
@@ -669,7 +687,7 @@ local function updateGoodPlayerDebuffs()
 	for uId in DBM:GetGroupMembers() do
 		if tankIgnored and (UnitGroupRolesAssigned(uId) == "TANK" or GetPartyAssignment("MAINTANK", uId, 1)) then
 		else
-			if not DBM:UnitDebuff(uId, spellInput) and not UnitIsDeadOrGhost(uId) then
+			if not readAura(uId, 'HARMFUL', spellInput) and not UnitIsDeadOrGhost(uId) then
 				lines[DBM:GetUnitFullName(uId)] = ""
 			end
 		end
@@ -687,7 +705,7 @@ local function updateBadPlayerDebuffs()
 	for uId in DBM:GetGroupMembers() do
 		if tankIgnored and (UnitGroupRolesAssigned(uId) == "TANK" or GetPartyAssignment("MAINTANK", uId, 1)) then
 		else
-			if DBM:UnitDebuff(uId, spellInput) and not UnitIsDeadOrGhost(uId) then
+			if readAura(uId, 'HARMFUL', spellInput) and not UnitIsDeadOrGhost(uId) then
 				lines[DBM:GetUnitFullName(uId)] = ""
 			end
 		end
@@ -701,7 +719,7 @@ local function updatePlayerDebuffRemaining()
 	twipe(lines)
 	local spellInput = value[1]
 	for uId in DBM:GetGroupMembers() do
-		local expires = select(6, DBM:UnitDebuffNew(uId, spellInput))
+		local _, _, expires = readAura(uId, 'HARMFUL', spellInput)
 		if expires then
 			if expires == 0 then
 				lines[DBM:GetUnitFullName(uId)] = 9000--Force sorting the unknowns under the ones we do know.
@@ -720,7 +738,7 @@ local function updatePlayerBuffRemaining()
 	twipe(lines)
 	local spellInput = value[1]
 	for uId in DBM:GetGroupMembers() do
-		local expires = select(6, DBM:UnitBuffNew(uId, spellInput))
+		local _, _, expires = readAura(uId, 'HELPFUL', spellInput)
 		if expires then
 			if expires == 0 then
 				lines[DBM:GetUnitFullName(uId)] = 9000--Force sorting the unknowns under the ones we do know.
@@ -743,7 +761,7 @@ local function updateReverseBadPlayerDebuffs()
 	for uId in DBM:GetGroupMembers() do
 		if tankIgnored and (UnitGroupRolesAssigned(uId) == "TANK" or GetPartyAssignment("MAINTANK", uId, 1)) then
 		else
-			if not DBM:UnitDebuff(uId, spellInput) and not UnitIsDeadOrGhost(uId) and not DBM:UnitBuff(uId, 27827) then--27827 Spirit of Redemption. This particular info frame wants to ignore this
+			if not readAura(uId, 'HARMFUL', spellInput) and not UnitIsDeadOrGhost(uId) and not readAura(uId, 'HELPFUL', 27827) then--27827 Spirit of Redemption. This particular info frame wants to ignore this
 				lines[DBM:GetUnitFullName(uId)] = ""
 			end
 		end
@@ -756,7 +774,7 @@ local function updatePlayerBuffStacks()
 	twipe(lines)
 	local spellInput = value[1]
 	for uId in DBM:GetGroupMembers() do
-		local spellName, _, count = DBM:UnitBuffNew(uId, spellInput)
+		local spellName, count = readAura(uId, 'HELPFUL', spellInput)
 		if spellName and count then
 			lines[DBM:GetUnitFullName(uId)] = count
 		end
@@ -769,7 +787,7 @@ local function updatePlayerDebuffStacks()
 	twipe(lines)
 	local spellInput = value[1]
 	for uId in DBM:GetGroupMembers() do
-		local spellName, _, count = DBM:UnitDebuffNew(uId, spellInput)
+		local spellName, count = readAura(uId, 'HARMFUL', spellInput)
 		if spellName and count then
 			lines[DBM:GetUnitFullName(uId)] = count
 		end
@@ -1088,6 +1106,12 @@ end
 --  Methods  --
 ---------------
 --Arg 1: spellName, health/powervalue, customfunction, table type. Arg 2: TankIgnore, Powertype, SortFunction, totalAbsorb, sortmethod (table/stacks). Arg 3: SpellFilter, UseIcon. Arg 4: disable onUpdate. Arg 5: sortmethod (playerpower)
+-- Session-only qualification switch; no option/profile or background work.
+function infoFrame:SetAuraProvider(provider, strategy)
+	local query = type(private) == "table" and private.AuraQuery
+	return type(query) == "table" and query:SetProvider(provider, strategy) or false
+end
+
 function infoFrame:Show(modMaxLines, event, ...)
 	if DBM.Options.DontShowInfoFrame and not (event or ""):find("test") then
 		return
@@ -1126,7 +1150,7 @@ function infoFrame:Show(modMaxLines, event, ...)
 	elseif type(value[1]) == "number" and event ~= "health" and event ~= "function" and event ~= "table" and event ~= "playertargets" and event ~= "playeraggro" and event ~= "playerpower" and event ~= "enemypower" and event ~= "test" and event ~= "test2" then
 		-- Outside of "byspellid" functions, typical frames will still use spell NAME matching not spellID.
 		-- This just determines if we convert the spell input to a spell Name, if a spellId was provided for a non byspellid infoframe
-		value[1] = DBM:GetSpellInfo(value[1])
+		value[1] = DBM:GetSpellName(value[1])
 	end
 	currentEvent = event
 	if event == "playerbuff" or event == "playerbaddebuff" or event == "playergooddebuff" then

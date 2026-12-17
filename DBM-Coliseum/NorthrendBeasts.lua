@@ -370,12 +370,7 @@ function mod:CHAT_MSG_RAID_BOSS_EMOTE(msg, _, _, _, target)
 		end
 		if self.Options.IcehowlArrow then
 			local uId = DBM:GetRaidUnitId(target)
-			local x, y = GetPlayerMapPosition(uId)
-			if x == 0 and y == 0 then
-				SetMapToCurrentZone()
-				x, y = GetPlayerMapPosition(uId)
-			end
-			DBM.Arrow:ShowRunAway(x, y, 12, 5)
+			DBM.Arrow:ShowRunAwayFromUnit(uId, 12, 5, GetPlayerMapPosition, SetMapToCurrentZone)
 		end
 		if self.Options.SetIconOnChargeTarget then
 			self:SetIcon(target, 8, 5)

@@ -6,6 +6,7 @@ private.WrathWarnings = warnings
 local generation = 0
 local disabling = false
 local observedNative, failedNative
+local observedSound, failedSound
 local type, rawget, pcall = type, rawget, pcall
 
 local function flashService()
@@ -68,6 +69,23 @@ end
 
 function warnings:ResetTaskbarProvider()
 	observedNative, failedNative = nil, nil
+end
+
+function warnings:PlaySoundKit(soundKit, channel)
+	if type(soundKit) ~= "number" or soundKit <= 0 or soundKit % 1 ~= 0 or soundKit == math.huge then return false end
+	local namespace = rawget(_G, "C_Sound")
+	local native = type(namespace) == "table" and rawget(namespace, "PlaySound")
+	if type(native) ~= "function" then native = nil end
+	if native ~= observedSound then observedSound, failedSound = native, nil end
+	if not native or native == failedSound then return false end
+	-- No finish subscription/retained handle or global audio cancellation. A
+	-- duplicate refusal/no-return or a throw may follow an audible side effect;
+	-- this request is consumed once and never retried through PlaySound.
+	-- The reference's one-argument global PlaySound defaults this flag to
+	-- false. Do not introduce a new native-only duplicate filter here.
+	local ok = pcall(native, soundKit, channel, false, false)
+	if not ok then failedSound = native end
+	return true
 end
 
 function warnings:FlashClientIcon(dbm, checkAddon, briefly)
