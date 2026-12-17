@@ -1,0 +1,8 @@
+{
+  "commit": "99b2cc50e72e09c7434d6205e288c1f0bb4fa87d",
+  "source": "DBM-Core/DBM-RangeCheck.lua",
+  "sha256": {
+    "geometry_range_baseline.txt": "e502c2b3522a7e46ff148c2f37de087f883fd6d2d6e0697af55d5fc44a027110",
+    "geometry_core_baseline.txt": "a3675617520cae20e6347037ab92e4df49383c7fb2523943bf8eda7ec21b5b59"
+  }
+}

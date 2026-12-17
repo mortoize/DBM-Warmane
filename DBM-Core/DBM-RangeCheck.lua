@@ -436,6 +436,7 @@ local L = DBM_CORE_L
 local rangeCheck = DBM.RangeCheck
 local mainFrame = CreateFrame("Frame")
 local textFrame, radarFrame, updateIcon, updateRangeFrame, initializeDropdown
+local nativeGeometryEnabled = false -- opt-in until current-client workload qualification
 local RAID_CLASS_COLORS = _G["CUSTOM_CLASS_COLORS"] or RAID_CLASS_COLORS -- For Phanx' Class Colors
 
 ---------------------------
@@ -509,6 +510,44 @@ local function getUnitRange(unit)
 	else
 		return LibRangeCheck:GetRange(unit)
 	end
+end
+
+-- A display update owns this sample. Public distance overloads and boss/item
+-- intervals keep their original independent semantics below.
+local function displayContext(useNative)
+	local px, py = GetPlayerMapPosition("player")
+	local map = GetMapInfo()
+	local level = GetCurrentMapDungeonLevel()
+	if DungeonUsesTerrainMap() then level = level - 1 end
+	local dims = DBM.MapSizes[map] and DBM.MapSizes[map][level]
+	local context = {px = px, py = py, dims = dims}
+	context.restricted = px == 0 and py == 0 or not dims
+	if useNative and not context.restricted and private.RangeGeometry then
+		context.native = private.RangeGeometry:Begin()
+	end
+	return context
+end
+
+local function getDisplayRange(unit, context)
+	if not context.restricted and (UnitInRaid(unit) or UnitInParty(unit)) and UnitIsPlayer(unit) then
+		local ux, uy = GetPlayerMapPosition(unit)
+		local distance, dx, dy
+		local native = false
+		-- A missing current-floor projection must never be promoted from a remote
+		-- roster position to a supposedly precise world coordinate.
+		if (ux ~= 0 or uy ~= 0) and context.native then
+			distance, dx, dy = private.RangeGeometry:GetVector(context.native, unit)
+			native = distance ~= nil
+		end
+		if distance == nil then
+			dx, dy = (ux - context.px) * context.dims[1], (uy - context.py) * context.dims[2]
+			distance = (dx * dx + dy * dy) ^ 0.5
+		end
+		return distance, dx, dy, native
+	end
+	-- Intervals have no geometric vector. Never inherit another unit's dot.
+	local distance = LibRangeCheck:GetRange(unit)
+	return distance
 end
 
 ---------------------
@@ -891,6 +930,7 @@ do
 	local max, min, sin, cos, pi2 = math.max, math.min, math.sin, math.cos, math.pi * 2
 	local circleColor, rotation, pixelsperyard, activeDots, prevRange, prevThreshold, prevNumClosePlayer, prevclosestRange, prevColor, prevType = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 	local bossMode
+	local prevName, prevSummaryThreshold
 	local unitList = {}
 	local BLIP_TEX_COORDS = {
 		["WARRIOR"]		 = { 0, 0.125, 0, 0.25 },
@@ -946,7 +986,7 @@ do
 		end
 	end
 
-	function updateRangeFrame()
+	local function updateDisplay(useNative)
 		if mainFrame.hideTime > 0 and GetTime() > mainFrame.hideTime then
 			rangeCheck:Hide()
 			return
@@ -1007,6 +1047,8 @@ do
 		local filter = mainFrame.filter
 		local type = reverse and 2 or filter and 1 or 0
 		local onlySummary = mainFrame.onlySummary
+		local context
+		local eligibleUnits, nativeUnits = 0, 0
 
 		if mainFrame.bossMode then
 			local uId = mainFrame.bossUnit
@@ -1035,9 +1077,14 @@ do
 				local uId = unitList[i]
 				local dot = radarFrame.dots[i]
 				if UnitExists(uId) and not UnitIsUnit(uId, "player") and not UnitIsDeadOrGhost(uId) and UnitIsConnected(uId) and (not filter or filter(uId)) then
-					local range = getUnitRange(uId)
+					-- A caller filter can run arbitrary addon code (including changing
+					-- the selected map). Do not carry its predecessor's context over it.
+					if not context or filter then context = displayContext(useNative) end
+					local range, dx, dy, native = getDisplayRange(uId, context)
+					eligibleUnits = eligibleUnits + 1
+					if native then nativeUnits = nativeUnits + 1 end
 					local inRange = false
-					if range < activeRange + 0.5 then
+					if range and range < activeRange + 0.5 then
 						closePlayer = closePlayer + 1
 						inRange = true
 						if rEnabled then -- Only used by radar
@@ -1062,15 +1109,16 @@ do
 						textFrame:SetHeight((closePlayer * 12) + 12)
 					end
 					if rEnabled then
-						local playerX, playerY = GetPlayerMapPosition("player")
-						if playerX == 0 and playerY == 0 then
+						if context.px == 0 and context.py == 0 then
 							rangeCheck:Hide(true)
 							return
 						end
-						dot.x = rangeX
-						dot.y = rangeY
-						dot.range = range
-						setDot(i, sinTheta, cosTheta)
+						if dx and dy then
+							dot.x, dot.y, dot.range = dx, dy, range
+							setDot(i, sinTheta, cosTheta)
+						elseif dot:IsShown() then
+							dot:Hide()
+						end
 					end
 				elseif rEnabled and dot:IsShown() then
 					dot:Hide()
@@ -1092,7 +1140,8 @@ do
 			textFrame:Show()
 		end
 		if rEnabled then
-			if prevNumClosePlayer ~= closePlayer or prevclosestRange ~= closestRange or prevType ~= type then
+			if prevNumClosePlayer ~= closePlayer or prevclosestRange ~= closestRange or prevType ~= type
+				or prevName ~= closetName or prevSummaryThreshold ~= warnThreshold then
 				if closePlayer >= warnThreshold then -- Only show the text if the circle is red
 					circleColor = reverse and 1 or 2
 					if closePlayer == 1 then
@@ -1108,6 +1157,7 @@ do
 				prevNumClosePlayer = closePlayer
 				prevclosestRange = closestRange
 				prevType = type
+				prevName, prevSummaryThreshold = closetName, warnThreshold
 			end
 
 			if UnitIsDeadOrGhost("player") then
@@ -1128,6 +1178,24 @@ do
 				updateSound(closePlayer)
 			end
 		end
+		return eligibleUnits, nativeUnits
+	end
+
+	function updateRangeFrame()
+		local probe = private.RangeGeometryProbe
+		if probe and probe.active then
+			local mode, started, token = probe:Before()
+			if mode then
+				local ok, eligible, accepted = pcall(updateDisplay, mode == "native")
+				if not ok then
+					probe:Stop("update_error")
+					error(eligible, 0)
+				end
+				probe:After(mode, started, eligible or 0, accepted or 0, token)
+				return
+			end
+		end
+		updateDisplay(nativeGeometryEnabled)
 	end
 end
 
@@ -1278,6 +1346,7 @@ function rangeCheck:DisableBossMode()
 end
 
 function rangeCheck:Hide(force)
+	nativeGeometryEnabled = false
 	if not DBM.Options.DontRestoreRange and restoreRange and not force then -- Restore range frame to way it was when boss mod is done with it
 		rangeCheck:Show(restoreRange, restoreFilter, true, restoreThreshold, restoreReverse)
 	else
@@ -1294,6 +1363,9 @@ function rangeCheck:Hide(force)
 			radarFrame:Hide()
 		end
 	end
+	-- Publish completion after the visibility transition, so a report callback
+	-- cannot start another measurement on a frame that is about to be hidden.
+	if private.RangeGeometryProbe then private.RangeGeometryProbe:Stop("hidden") end
 end
 
 function rangeCheck:IsShown()
@@ -1302,6 +1374,39 @@ end
 
 function rangeCheck:IsRadarShown()
 	return radarFrame and radarFrame:IsShown()
+end
+
+-- Session-only pilot switches; they never change a saved profile or a global
+-- API. Ordinary displays use the measured context-only legacy improvement.
+function rangeCheck:SetNativeGeometryEnabled(enabled)
+	if private.RangeGeometryProbe then private.RangeGeometryProbe:Stop("mode_changed") end
+	nativeGeometryEnabled = enabled == true
+	return nativeGeometryEnabled
+end
+
+function rangeCheck:IsNativeGeometryEnabled()
+	return nativeGeometryEnabled
+end
+
+local function printGeometryReport(report)
+	DBM:AddMsg(("Geometriapróba: %s; frissítések=%d; üres=%d; időmérés érvényes=%s."):format(
+		report.reason, report.updates, report.emptyUpdates, tostring(report.valid)))
+	for _, key in ipairs({"legacy", "native"}) do
+		local row = report[key]
+		DBM:AddMsg(("%s: n=%d; p50/p95/max=%.4f/%.4f/%.4f ms; egységminta=%d; egység/frissítés=%s-%s."):format(
+			key, row.samples, row.p50 or 0, row.p95 or 0, row.max or 0, row.eligibleUnits,
+			tostring(row.minEligibleUnits or "-"), tostring(row.maxEligibleUnits or "-")))
+	end
+	DBM:AddMsg(("Natív egységminta=%d; fallbackos frissítés=%d. Ez teljes frissítési idő, nem FPS- vagy pontosságbizonyíték."):format(
+		report.native.acceptedUnits, report.native.fallbackUpdates))
+end
+
+function rangeCheck:StartGeometryTest()
+	if not self:IsShown() then return false, "Előbb nyisd meg a range ablakot: /range 10." end
+	local probe = private.RangeGeometryProbe
+	if not probe then return false, "A geometriapróba modulja nem érhető el." end
+	nativeGeometryEnabled = false
+	return probe:Start(printGeometryReport)
 end
 
 function rangeCheck:UpdateRestrictions(force)
@@ -1324,6 +1429,20 @@ function rangeCheck:GetDistanceAll(checkrange)
 end
 
 do
+	_G["SLASH_DBMGEOMETRY1"] = "/dbmgeometry"
+	SlashCmdList["DBMGEOMETRY"] = function(msg)
+		if msg == "start" then
+			local ok, reason = rangeCheck:StartGeometryTest()
+			DBM:AddMsg(ok and "Geometriapróba elindult: legfeljebb 600 frissítés / 60 másodperc; a normál range frissítéseit méri." or tostring(reason))
+		elseif msg == "stop" then
+			if private.RangeGeometryProbe then private.RangeGeometryProbe:Stop("manual") end
+		elseif msg == "native" or msg == "legacy" then
+			rangeCheck:SetNativeGeometryEnabled(msg == "native")
+			DBM:AddMsg(msg == "native" and "Natív geometria próbamód bekapcsolva az ablak bezárásáig." or "Legacy geometria bekapcsolva.")
+		else
+			DBM:AddMsg("Geometriapróba: /range 10, majd /dbmgeometry start. Leállítás: /dbmgeometry stop. Kézi próbamód: native / legacy.")
+		end
+	end
 	local function UpdateRangeFrame(r, reverse)
 		if rangeCheck:IsShown() then
 			rangeCheck:Hide(true)

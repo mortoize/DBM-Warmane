@@ -2,8 +2,8 @@
   "schema": 1,
   "addon": "DBM-Warmane",
   "repository": "mortoize/DBM-Warmane",
-  "version": "2026.12.17-Mortoize-RC2",
-  "asset": "DBM-Warmane-2026.12.17-Mortoize-RC2.zip",
+  "version": "2026.12.17-Mortoize-RC3",
+  "asset": "DBM-Warmane-2026.12.17-Mortoize-RC3.zip",
   "roots": [
     "DBM-AQ20",
     "DBM-AQ40",
@@ -1561,7 +1561,9 @@
     "DBM-Core/Libs/LibMortoizeWrathAPI-1.0/LibStub/LibStub.lua": "DBM-Core/Libs/LibMortoizeWrathAPI-1.0/LibStub/LibStub.lua",
     "DBM-Core/WrathAPI.lua": "DBM-Core/WrathAPI.lua",
     "DBM-Core/modules/WrathWarnings.lua": "DBM-Core/modules/WrathWarnings.lua",
-    "DBM-Core/MORTOIZE_WRATH_API.md": "MORTOIZE_WRATH_API.md"
+    "DBM-Core/MORTOIZE_WRATH_API.md": "MORTOIZE_WRATH_API.md",
+    "DBM-Core/modules/RangeGeometry.lua": "DBM-Core/modules/RangeGeometry.lua",
+    "DBM-Core/modules/RangeGeometryProbe.lua": "DBM-Core/modules/RangeGeometryProbe.lua"
   },
   "native_versions": {
     "DBM-AQ20": null,
@@ -1601,7 +1603,7 @@
     "DBM-ZG": null,
     "DBM-ZulAman": null
   },
-  "expected_tests": 262,
+  "expected_tests": 468,
   "repository_layout": "addon_roots",
   "embedded_libraries": [
     {

@@ -1,0 +1,156 @@
+-- Explicit WoW/UI host for the complete actual RangeCheck source.
+function pack(...)return{n=select('#',...),...}end
+function wipe(t)for k in pairs(t)do t[k]=nil end;return t end;table.wipe=wipe
+strmatch=string.match
+function date()return{day=17,month=12}end
+SlashCmdList={};HIDE='Hide';frames={};objects={};animations={};uiTrace={};sounds={};reads={};now=100
+mapName='TestMap';mapLevel=1;terrain=false;groupCount=0;raid=true;heading=0;combat=true;forcedRestrictions=nil
+Units={player={guid='player',name='Player',class='MAGE',x=.125,y=.25,z=0,worldX=0,worldY=0,map=1,visible=true,connected=true,player=true}}
+private={IsInRaid=function()return raid end,GetNumGroupMembers=function()return groupCount end}
+DBM={Options={RangeFramePoint='CENTER',RangeFrameX=0,RangeFrameY=0,RangeFrameRadarPoint='CENTER',RangeFrameRadarX=100,RangeFrameRadarY=0,RangeFrameFrames='both',RangeFrameSound1='one.ogg',RangeFrameSound2='many.ogg'}}
+NORMAL_FONT_COLOR={r=1,g=1,b=1};RAID_CLASS_COLORS={MAGE={r=.25,g=.5,b=1},WARRIOR={r=.75,g=.5,b=.25},PRIEST={r=1,g=1,b=1}}
+local function count(name)reads[name]=(reads[name]or 0)+1 end
+function GetTime()return now end
+profileCalls=0;profileMilliseconds=0
+function debugprofilestop()profileCalls=profileCalls+1;profileMilliseconds=profileMilliseconds+.1;return profileMilliseconds end
+function GetPlayerFacing()count('facing');return heading end
+function GetMapInfo()count('mapInfo');return mapName end
+function GetCurrentMapDungeonLevel()count('floor');return mapLevel end
+function DungeonUsesTerrainMap()count('terrain');return terrain end
+function GetCurrentMapAreaID()return 1 end
+function GetPlayerMapPosition(unit)count('mapPosition');local u=Units[unit];return u and u.x or 0,u and u.y or 0 end
+function UnitGUID(unit)count('guid');local u=Units[unit];return u and u.guid end
+function UnitExists(unit)local u=Units[unit];return u~=nil and not u.absent end
+function UnitIsVisible(unit)local u=Units[unit];return u and u.visible~=false end
+function UnitInVehicle(unit)local u=Units[unit];return u and u.vehicle or false end
+function UnitOnTaxi(unit)local u=Units[unit];return u and u.taxi or false end
+function UnitIsUnit(a,b)return UnitGUID(a)~=nil and UnitGUID(a)==UnitGUID(b)end
+function UnitIsDeadOrGhost(unit)local u=Units[unit];return u and u.dead or false end
+function UnitIsConnected(unit)local u=Units[unit];return u and u.connected~=false end
+function UnitIsPlayer(unit)local u=Units[unit];return u and u.player~=false end
+function UnitInRaid(unit)return raid and unit and unit:match('^raid%d+$')and UnitExists(unit)end
+function UnitInParty(unit)return not raid and unit and unit:match('^party%d+$')and UnitExists(unit)end
+function UnitAffectingCombat()return combat end
+function UnitClass(unit)local u=Units[unit];return u and u.class,u and u.class end
+function UnitName(unit)local u=Units[unit];return u and u.name end
+function GetRaidTargetIndex(unit)local u=Units[unit];return u and u.icon end
+function DBM:GetNumRealGroupMembers()return groupCount end
+function DBM:GetUnitFullName(unit)return UnitName(unit)..'-Realm'end
+function DBM:GetShortServerName(name)return name:gsub('%-Realm$','')end
+function DBM:GetGroupMembers()local n=0;return function()n=n+1;if n<=groupCount then return(raid and'raid'or'party')..n end end end
+function DBM:Debug()end
+function DBM:AddMsg(text)uiTrace[#uiTrace+1]={'message',text}end
+function DBM:PlaySoundFile(sound)sounds[#sounds+1]={time=now,sound=sound}end
+local rangeLib={}
+function rangeLib:GetRange(unit)count('interval');local u=Units[unit];return u and u.min,u and u.max end
+function LibStub(name)assert(name=='LibRangeCheck-2.0');return rangeLib end
+function SetUnit(unit,dx,dy,options)
+ local p=Units.player;local u={guid=unit,name=unit,class='MAGE',x=p.x+(dx or 0)/1024,y=p.y+(dy or 0)/512,worldX=dx or 0,worldY=dy or 0,z=0,map=1,visible=true,connected=true,player=true,min=dx or 0,max=(dx or 0)+1}
+ for k,v in pairs(options or{})do u[k]=v end;Units[unit]=u
+end
+function InstallPosition(mode)
+ if mode=='absent'then UnitPosition=nil;return end
+ UnitPosition=function(unit)
+  count('position');local u=Units[unit]
+  if mode=='throw'or mode=='unit-throw'and unit~='player'then error('position fixture')end
+  if not u then return end
+  if mode=='partial'and unit~='player'then return -u.worldY,-u.worldX,u.z end
+  if mode=='bad-map'then return -u.worldY,-u.worldX,u.z,'0'end
+  if mode=='map-mismatch'and unit~='player'then return -u.worldY,-u.worldX,u.z,99 end
+  if mode=='retarget'and unit~='player'then u.guid=u.guid..'-rebound'end
+  if mode=='moving-origin'and unit~='player'then Units.player.worldX=Units.player.worldX+1 end
+  if mode=='provider-change'and unit~='player'then UnitPosition=function()return end end
+  return -u.worldY,-u.worldX,u.z,u.map
+ end
+end
+local methods={}
+local function trace(self,method,...)
+ if recordTrace==false then return end
+ local a=pack(...);for i=1,a.n do if type(a[i])=='table'and a[i].id then a[i]=a[i].id end end
+ uiTrace[#uiTrace+1]={id=self.id,method=method,args=a}
+end
+local function widget(kind,name,parent)
+ local o=setmetatable({kind=kind,id=name or('object'..(#objects+1)),shown=true,parent=parent,scripts={},points={},width=0,height=0,events={}},{__index=methods})
+ objects[#objects+1]=o;if name then _G[name]=o end;return o
+end
+function methods:SetScript(key,value)self.scripts[key]=value end
+function methods:GetScript(key)return self.scripts[key]end
+function methods:RegisterEvent(event)self.events[event]=true end
+function methods:UnregisterEvent(event)self.events[event]=nil end
+function methods:UnregisterAllEvents()wipe(self.events)end
+function methods:Show()local old=self.shown;self.shown=true;trace(self,'Show');if not old and self.scripts.OnShow then self.scripts.OnShow(self)end end
+function methods:Hide()local old=self.shown;self.shown=false;trace(self,'Hide');if old and self.scripts.OnHide then self.scripts.OnHide(self)end end
+function methods:IsShown()return self.shown end
+function methods:SetText(text)self.text=text or'';trace(self,'SetText',text)end
+function methods:SetTextColor(...)self.textColor=pack(...);trace(self,'SetTextColor',...)end
+function methods:SetVertexColor(...)self.color=pack(...);trace(self,'SetVertexColor',...)end
+function methods:SetTexture(...)self.texture=pack(...);trace(self,'SetTexture',...)end
+function methods:SetTexCoord(...)self.uv=pack(...);trace(self,'SetTexCoord',...)end
+function methods:SetPoint(...)
+ local p=pack(...);local key=p[1]or'CENTER';self.points[key]=p;self.point=p;trace(self,'SetPoint',...)
+end
+function methods:ClearAllPoints()self.points={};self.point=nil;trace(self,'ClearAllPoints')end
+function methods:GetPoint()if self.point then return unpack(self.point,1,self.point.n)end end
+function methods:SetSize(w,h)self.width,self.height=w,h;trace(self,'SetSize',w,h)end
+function methods:SetWidth(w)self.width=w;trace(self,'SetWidth',w)end
+function methods:SetHeight(h)self.height=h;trace(self,'SetHeight',h)end
+function methods:GetWidth()return self.width end
+function methods:GetHeight()return self.height end
+function methods:CreateTexture(name)return widget('Texture',name,self)end
+function methods:CreateFontString(name)return widget('FontString',name,self)end
+for _,name in ipairs({'SetFrameStrata','SetBackdrop','SetClampedToScreen','EnableMouse','SetToplevel','SetMovable','RegisterForDrag','SetAllPoints','SetJustifyH','SetBlendMode','SetDrawLayer','StartMoving','StopMovingOrSizing'})do
+ methods[name]=function(self,...)trace(self,name,...)end
+end
+function methods:CreateAnimationGroup()
+ local g={owner=self,scripts={},playing=false,elapsed=0,plays=0,stops=0}
+ function g:SetLooping(value)self.looping=value end
+ function g:CreateAnimation()local a={};self.animation=a;function a:SetDuration(value)self.duration=value end;return a end
+ function g:SetScript(key,fn)self.scripts[key]=fn end
+ function g:Play()self.playing=true;self.elapsed=0;self.plays=self.plays+1 end
+ function g:Stop()self.playing=false;self.elapsed=0;self.stops=self.stops+1 end
+ animations[#animations+1]=g;return g
+end
+function CreateFrame(kind,name,parent)local f=widget(kind,name,parent);frames[#frames+1]=f;return f end
+UIParent=widget('Frame','UIParent')
+function UIDropDownMenu_CreateInfo()return{}end
+function UIDropDownMenu_AddButton()end
+function UIDropDownMenu_Initialize(frame,fn)frame.initialize=fn end
+function ToggleDropDownMenu(...)uiTrace[#uiTrace+1]={'dropdown'}end
+function Advance(elapsed)
+ now=now+elapsed
+ for _,g in ipairs(animations)do
+  if g.playing then
+   g.elapsed=g.elapsed+elapsed
+   while g.playing and g.elapsed+1e-10>=g.animation.duration do
+    g.elapsed=g.elapsed-g.animation.duration;g.loops=(g.loops or 0)+1
+    if g.scripts.OnLoop then g.scripts.OnLoop(g)end
+   end
+  end
+ end
+end
+function LoopAt(time)
+ now=time;local g=animations[1];assert(g and g.playing);g.loops=(g.loops or 0)+1;g.scripts.OnLoop(g)
+end
+function RosterEvent(event)local f=frames[1];assert(f.events[event]);f.scripts.OnEvent(f,event)end
+function ClearTrace()uiTrace={};reads={}end
+function Canon(v)
+ if type(v)=='table'then
+  if v.id and v.kind then return'widget:'..v.id end
+  local t={};for k,x in pairs(v)do t[#t+1]=Canon(k)..'='..Canon(x)end;table.sort(t);return'{'..table.concat(t,';')..'}'
+ elseif type(v)=='number'then return('%.8f'):format(v)
+ else return type(v)..':'..tostring(v)end
+end
+function Snapshot()
+ local text,radar=_G.DBMRangeCheck,_G.DBMRangeCheckRadar
+ local s={text={},radar={},sounds=sounds,animation={}}
+ if text then
+  s.text={shown=text.shown,header=text.text.text,summary=text.inRangeText.text,summaryShown=text.inRangeText.shown,color=text.inRangeText.textColor,height=text.height,lines={}}
+  for i,line in ipairs(text.lines)do s.text.lines[i]={shown=line.shown,text=line.text,color=line.textColor}end
+ end
+ if radar then
+  s.radar={shown=radar.shown,header=radar.text.text,summary=radar.inRangeText.text,summaryShown=radar.inRangeText.shown,circleColor=radar.circle.color,circleSize={radar.circle.width,radar.circle.height},dots={}}
+  for i,dot in ipairs(radar.dots)do s.radar.dots[i]={shown=dot.shown,point=dot.point,class=dot.class,icon=dot.icon,texture=dot.texture,uv=dot.uv,size={dot.width,dot.height}}end
+ end
+ for i,g in ipairs(animations)do s.animation[i]={playing=g.playing,plays=g.plays,stops=g.stops,loops=g.loops,duration=g.animation.duration,looping=g.looping}end
+ return s
+end
