@@ -1,4 +1,4 @@
-# DBM-Warmane 2026.12.17-Mortoize-RC1
+# DBM-Warmane 2026.12.17-Mortoize-RC2
 
 DBM now embeds the reviewed stateless LibMortoizeWrathAPI-1.0 helper. Core, SpellTimers, Twins, KaelThas and SpecializedAbsorbs normalize the current callback through a DBM-owned facade when the native capability is available. The original callback is preserved exactly if the helper or native API is absent, partial, faulty or mismatched. Short callbacks cannot replay a retained native event. Core keeps its cheap event/spell filter before native work and preserves raw arity before its fixed-signature normalizer.
 

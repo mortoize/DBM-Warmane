@@ -398,7 +398,6 @@ do
 			if settings.only_from_raid and not DBM:IsInRaid() then return end
 
 			local fromplayer = select(4, ...)
-			local toplayer = select(7, ...)		-- Added by Florin Patan
 			local spellid = select(9, ...)
 
 			if settings.only_from_raid and not DBM:GetRaidUnitId(fromplayer) then return end
