@@ -1606,7 +1606,7 @@
     "DBM-ZG": null,
     "DBM-ZulAman": null
   },
-  "expected_tests": 602,
+  "expected_tests": 614,
   "repository_layout": "addon_roots",
   "embedded_libraries": [
     {
