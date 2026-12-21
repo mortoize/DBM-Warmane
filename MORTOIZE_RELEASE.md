@@ -1,3 +1,10 @@
+# DBM-Warmane 2026.12.21-Mortoize-RC1
+
+Ukorz's Enrage (8269) now announces only the hostile NPC with creature ID 7267.
+Player, pet, friendly and unrelated NPC aura events are excluded using the existing legacy CLEU helpers.
+No server-side health threshold or timer was changed. The warning option and original native addon version remain intact.
+The release includes 614 behavioral tests across Lua 5.1 and LuaJIT; native-client encounter acceptance is separate.
+
 # DBM-Warmane 2026.12.17-Mortoize-RC5
 
 RC5 closes the legacy target-scanner correctness prerequisite. Boss/target GUIDs

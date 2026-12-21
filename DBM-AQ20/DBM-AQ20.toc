@@ -1,4 +1,4 @@
-## X-Mortoize-Release: 2026.12.17-Mortoize-RC5
+## X-Mortoize-Release: 2026.12.21-Mortoize-RC1
 ## Interface: 30300
 ## Title:|cffffe00a<|r|cffff7d0aDBM|r|cffffe00a>|r |cff69ccf0Ruins of Ahn'Qiraj|r
 ## Title-deDE:|cffffe00a<|r|cffff7d0aDBM|r|cffffe00a>|r |cff69ccf0Ruinen von Ahn'Qiraj|r
